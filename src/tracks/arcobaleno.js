@@ -2,42 +2,57 @@ import { boxRow, ramp, pad } from '../track-helpers.js';
 
 /**
  * The Rainbow Planet (photos pianeta-arcobaleno*.jpg): a ground of plates in every colour, a blue sky with few
- * clouds and a lot of wind. The road climbs over the roof of a little silo and down the other side like a small
- * mountain, and crosses a river on a little bridge. Monster heads open and close their mouths, and out of them fly
- * birds of every colour that the other monsters gobble up — some cross the road low enough to land on your car.
- * A robot chicken pecks along the verge, a robot monkey flies round on a hoverboard, and three giant statues — the
- * skeleton with the halberd, the knight with the spear, the prisoner with the ball and chain — strike across half
- * the road on their own beat (hazards.js).
- * Clockwise loop: negative lanes face the interior.
+ * clouds and a lot of wind. A figure of eight: the first time through the middle you pass UNDER the bridge, the
+ * second time you are on top of it. Down the long straight of the right-hand loop come three tight loop-the-loops
+ * in a row. On the left-hand loop the road crosses the river on a little bridge and then runs over the roof of a
+ * little silo, down the other side like a small mountain. Monster heads open and close their mouths, and out of
+ * them fly birds of every colour that the other monsters gobble up — some cross the road low enough to land on your
+ * car. A robot chicken pecks along the verge, a robot monkey flies round on a hoverboard, rainbow arches stand over
+ * the road, brick towers all around, and three giant statues — the skeleton with the halberd, the knight with the
+ * spear, the prisoner with the ball and chain — strike across half the road on their own beat (hazards.js).
  */
 export const ARCOBALENO_TRACK = {
-  id: 'arcobaleno', name: 'Il Pianeta Arcobaleno', tagline: 'Mostri, uccelli colorati e statue giganti',
-  description: 'Un pianeta tutto a mattoncini colorati, con tanto vento. Si sale sul tetto del silos e si scende come da una montagnetta, si passa il fiume sul ponticello. Le bocche dei mostri si aprono e chiudono: ne escono uccelli di tutti i colori e gli altri mostri se li mangiano! La gallina robot becca lungo la strada, la scimmia robot vola sull’hoverboard e le statue giganti dello scheletro, del cavaliere e del carcerato menano colpi sulla strada: guarda la macchia arancione e passa dall’altra parte!',
-  length: 800, roadWidth: 14, laps: 2,
-  controlPoints: [[-140, -50], [-60, -82], [30, -70], [110, -88], [165, -35], [155, 38], [95, 72], [25, 52], [-45, 82], [-118, 72], [-168, 18]],
-  ramps: [ramp('ramp-1', 40), ramp('ramp-2', 470)],
-  boosts: [pad('pad-1', 20, 0), pad('pad-2', 300, -3.7), pad('pad-3', 590, 3.7), pad('pad-4', 705, 0)],
-  boxes: [...boxRow('a', 100), ...boxRow('b', 200), ...boxRow('c', 330), ...boxRow('d', 530), ...boxRow('e', 615), ...boxRow('f', 765)],
-  // Up onto the silo roof and down again (the silo itself is drawn under the deck), and the bridge over the river.
-  elevation: [{ distance: 250, length: 110, height: 9, bridge: true }, { distance: 560, length: 70, height: 4.5, bridge: true }],
+  id: 'arcobaleno', name: 'Il Pianeta Arcobaleno', tagline: 'Tre giri della morte, mostri e statue giganti',
+  description: 'Un pianeta tutto a mattoncini colorati, con tanto vento. È un otto: prima passi sotto il ponte, poi ci passi sopra! Sul rettilineo ti aspettano tre giri della morte uno dopo l’altro, poi il ponticello sul fiume e la discesa dal tetto del silos. Le bocche dei mostri si aprono e chiudono: ne escono uccelli di tutti i colori e gli altri mostri se li mangiano! La gallina robot becca lungo la strada, la scimmia robot vola sull’hoverboard e le statue giganti dello scheletro, del cavaliere e del carcerato menano colpi sulla strada: guarda la macchia arancione e passa dall’altra parte!',
+  length: 1100, roadWidth: 14, laps: 2,
+  // Spline control points: the right-hand loop has five in a column so its far side comes out dead straight for
+  // the three loop-the-loops (330–402 m). The strands cross at the origin: 83 m underneath, 652 m on the bridge.
+  controlPoints: [[-75, -62], [0, 0], [75, 62], [140, 100], [195, 92], [222, 60], [224, 30], [224, 0], [224, -30], [222, -60], [195, -92], [140, -100], [75, -62], [0, 0], [-75, 62], [-140, 92], [-195, 72], [-222, 30], [-222, -30], [-195, -72], [-140, -92]],
+  loops: [
+    { id: 'giro-1', name: 'GIRO DELLA MORTE 1', distance: 330, radius: 6.5, lead: 12 },
+    { id: 'giro-2', name: 'GIRO DELLA MORTE 2', distance: 354, radius: 6.5, lead: 12 },
+    { id: 'giro-3', name: 'GIRO DELLA MORTE 3', distance: 378, radius: 6.5, lead: 12 },
+  ],
+  ramps: [ramp('ramp-1', 180), ramp('ramp-2', 1000)],
+  boosts: [pad('pad-1', 20, 0), pad('pad-2', 300, 0), pad('pad-3', 600, -3.7), pad('pad-4', 960, 3.7)],
+  boxes: [...boxRow('a', 120), ...boxRow('b', 240), ...boxRow('c', 450), ...boxRow('d', 540), ...boxRow('e', 720), ...boxRow('f', 870), ...boxRow('g', 1060)],
+  // The bridge over the crossing (it has to hold 5 m over the whole approach), the little bridge over the river and
+  // the hump over the silo roof. `kind` tells the scenery which is which.
+  elevation: [
+    { distance: 652, length: 200, height: 7.5, bridge: true, kind: 'incrocio' },
+    { distance: 800, length: 60, height: 4.5, bridge: true, kind: 'fiume' },
+    { distance: 930, length: 110, height: 8.5, bridge: true, kind: 'silos' },
+  ],
   hazards: [
     { id: 'scheletro', kind: 'halberd', distance: 140, side: 1 },
-    { id: 'cavaliere', kind: 'spear', distance: 420, side: -1, offset: 1.3 },
-    { id: 'carcerato', kind: 'ball', distance: 680, side: 1, offset: 2.1 },
+    { id: 'cavaliere', kind: 'spear', distance: 480, side: -1, offset: 1.3 },
+    { id: 'carcerato', kind: 'ball', distance: 1075, side: 1, offset: 2.1 },
   ],
   critters: [
-    { id: 'uccello-1', kind: 'bird', distance: 180, offset: 0 },
-    { id: 'uccello-2', kind: 'bird', distance: 440, offset: 1.5 },
-    { id: 'uccello-3', kind: 'bird', distance: 735, offset: 3 },
+    { id: 'uccello-1', kind: 'bird', distance: 260, offset: 0 },
+    { id: 'uccello-2', kind: 'bird', distance: 515, offset: 1.5 },
+    { id: 'uccello-3', kind: 'bird', distance: 885, offset: 3 },
   ],
   landmarks: [
-    { kind: 'bandiera', name: 'IL PIANETA ARCOBALENO', distance: 8, lane: -26 },
-    { kind: 'mostro', name: 'IL MOSTRO BLU', distance: 90, lane: -30 },
-    { kind: 'gallina', name: 'LA GALLINA ROBOT', distance: 225, lane: -34 },
-    { kind: 'mostro', name: 'IL MOSTRO LINGUACCIA', distance: 360, lane: 32 },
-    { kind: 'cannone', name: 'IL CANNONE ARCOBALENO', distance: 500, lane: 30 },
-    { kind: 'mostro', name: 'IL MOSTRO GOLOSO', distance: 640, lane: -30 },
-    { kind: 'cespuglio', name: 'IL CESPUGLIO PUNGENTE', distance: 765, lane: -27 },
+    { kind: 'bandiera', name: 'IL PIANETA ARCOBALENO', distance: 10, lane: -26 },
+    { kind: 'mostro', name: 'IL MOSTRO BLU', distance: 200, lane: 32 },
+    { kind: 'gallina', name: 'LA GALLINA ROBOT', distance: 270, lane: -34 },
+    { kind: 'mostro', name: 'IL MOSTRO LINGUACCIA', distance: 440, lane: 32 },
+    { kind: 'cannone', name: 'IL CANNONE ARCOBALENO', distance: 560, lane: -30 },
+    { kind: 'mostro', name: 'IL MOSTRO GOLOSO', distance: 760, lane: 34 },
+    { kind: 'mostro', name: 'IL MOSTRO VERDONE', distance: 860, lane: -34 },
+    { kind: 'mostro', name: 'IL MOSTRO GIALLO', distance: 1030, lane: 32 },
+    { kind: 'cespuglio', name: 'IL CESPUGLIO PUNGENTE', distance: 1090, lane: -27 },
   ],
   theme: {
     local: 'arcobaleno', wind: 0.95, cloudCount: 5, sky: 0x4fc3ff, fog: 0xa9e2ff, fogNear: 180, fogFar: 560,
