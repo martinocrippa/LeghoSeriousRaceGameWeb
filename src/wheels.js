@@ -20,6 +20,7 @@ export const WHEEL_PRESETS = ['trike', 'f1', 'dragster', 'convoy'];
  *   radius, width   in metres; omitted means the body's own wheel size
  *   group   'car' (default) or 'trailer' — trailer wheels hang off the hitch, not the body
  *   rim     hub colour for this axle only: builds that ran out of matching wheels mix green, orange and grey hubs
+ *   knobby  cross tread on this axle only (the spec-wide `knobby` still does all of them)
  *   steer, drive    marks for the model builder; they do not move anything by themselves
  *
  * Which layout a spec asks for. Kept separate from the geometry so the count can be checked without building.
@@ -87,7 +88,8 @@ function axleWheels(plan, { w, l, wheelRadius, wheelWidth }) {
       const r = axle.radius ?? wheelRadius;
       const tread = axle.width ?? wheelWidth;
       const z = (axle.z ?? 0) * l;
-      const common = { r, tread, group, steer: !!axle.steer, drive: !!axle.drive, rim: axle.rim };
+      // `knobby` on one axle: Desert Storm has cross tyres in front and smooth slicks behind.
+      const common = { r, tread, group, steer: !!axle.steer, drive: !!axle.drive, rim: axle.rim, knobby: !!axle.knobby };
       if (!axle.spread) out.push({ x: 0, z, ...common });
       else for (const side of [-1, 1]) out.push({ x: side * axle.spread * w, z, ...common });
     }

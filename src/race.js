@@ -3,6 +3,18 @@ import { nextSeed, shuffled } from './random.js';
 import { OBSTACLE_REGROW } from './obstacles.js';
 import { ATTACK_TIME, CRITTER_CALM, KNOCK_TIME, critterPose, knockSide, knockdown, resumeOffset } from './critters.js';
 import { clamp } from './math.js';
+import { specForTrack } from './car-catalog.js';
+import { hazardHits } from './hazards.js';
+
+/**
+ * How much a slope changes the speed a car aims for: uphill slows, downhill gives a little. A `climber` (the
+ * Trasformer in its monster base, engine and fan pushing) loses only a fifth of what the others lose going up.
+ */
+export function slopeFactor(slope, climber = false) {
+  if (!slope) return 1;
+  const grip = climber && slope > 0 ? 0.3 : 1.5;
+  return clamp(1 - slope * grip, 0.8, 1.15);
+}
 
 export const MACHINEGUN_DURATION = 5;
 const MACHINEGUN_INTERVAL = 0.2;
@@ -217,6 +229,8 @@ export class RaceSimulation {
     this.sections = track.sections || [];
     this._bridgeIds = new Set(this.sections.filter((section) => section.optional).map((section) => section.id));
     this._seed = Number(seed) >>> 0 || 1;
+    // The seed the race started from, kept: scenery events that differ race by race (the Moon rocket) read it.
+    this.seed = this._seed;
     this._nextId = 1;
     this._pressed = [false, false];
     this._aimBack = [false, false];
@@ -230,7 +244,8 @@ export class RaceSimulation {
     const field = shuffled(pool.length ? pool : FALLBACK_CARS, fieldSeed ?? this._seed);
     this.racers = Array.from({ length: this.playerCount + aiCount }, (_, i) => {
       const human = i < this.playerCount;
-      const spec = human ? humanSpecs[i] : field[(i - this.playerCount) % field.length];
+      // A car with a city form (the Trasformer) races as that form in town; the renderer builds from racer.spec.
+      const spec = specForTrack(human ? humanSpecs[i] : field[(i - this.playerCount) % field.length], track.id);
       return {
         id: human ? `p${i + 1}` : `ai${i - this.playerCount + 1}`,
         name: human ? spec.name || `Pilota ${i + 1}` : spec.name || `Amico ${i - this.playerCount + 1}`,
@@ -407,7 +422,7 @@ export class RaceSimulation {
       }
       // Hills: uphill stretches slow every car down, descents give free speed.
       const slope = !racer.section && this.track.slope ? this.track.slope(racer.progress) : 0;
-      if (slope) targetSpeed *= clamp(1 - slope * 1.5, 0.8, 1.15);
+      if (slope) targetSpeed *= slopeFactor(slope, racer.spec.climber);
       if (racer.boost > 0) targetSpeed *= 1.53;
       if (racer.rainbow > 0) targetSpeed *= RAINBOW_SPEED;
       if (input.brake) targetSpeed *= 0.38;
@@ -442,6 +457,7 @@ export class RaceSimulation {
         this._elevation(racer, previous, dt);
         this._trackItems(racer, previous);
         this._hitObstacles(racer, previous);
+        this._hitHazards(racer);
         this._hitCritters(racer, previous);
         this._enterSections(racer, previous);
       }
@@ -542,7 +558,8 @@ export class RaceSimulation {
       } else {
         // With the propeller running the car falls far more slowly, which is the whole of the bonus: same jump,
         // much longer flight.
-        racer._verticalVelocity -= (racer.propeller > 0 ? PROPELLER_GRAVITY : GRAVITY) * dt;
+        // On the Moon (`track.gravity` < 1) everything falls more slowly, the propeller's flight included.
+        racer._verticalVelocity -= (racer.propeller > 0 ? PROPELLER_GRAVITY : GRAVITY) * (this.track.gravity ?? 1) * dt;
         // The hang-glider glides: the car may only sink so fast.
         if (racer.glider > 0) racer._verticalVelocity = Math.max(racer._verticalVelocity, -GLIDER_FALL);
       }
@@ -814,6 +831,33 @@ export class RaceSimulation {
       // A rainbow car does not bounce off a desk: the desk goes up in pieces and the car drives on.
       if (racer.rainbow > 0 && this._breakObstacle(obstacle, { source: 'rainbow', ownerId: racer.id })) continue;
       if (this._shove(racer, { lane: obstacle.lane, radius: obstacle.radius, soft: obstacle.soft, source: obstacle.kind })) break;
+    }
+  }
+
+  /**
+   * The giant statues (hazards.js): caught under the halberd, the spear or the ball and chain while it is down on
+   * the road, the car is knocked out of the way like a hard bump. A rainbow car or a shield shrugs it off. No damage.
+   */
+  _hitHazards(racer) {
+    const hazards = this.track.hazards;
+    if (!hazards?.length || racer.finished || racer.wrecked > 0 || racer.rainbow > 0) return;
+    for (const hazard of hazards) {
+      const along = this.track.wrap(racer.progress - hazard.distance + this.trackLength / 2) - this.trackLength / 2;
+      if (!hazardHits(hazard, this.time, racer.lane, along, racer.y)) continue;
+      if (racer.shield > 0 && racer.immunity <= 0) {
+        racer.shield = 0;
+        racer.immunity = 1;
+        this._event('shield-hit', { racerId: racer.id, source: hazard.kind });
+        return;
+      }
+      if (racer.immunity > 0) return;
+      // Thrown out to the free half of the road, just past the end of the blow.
+      const kerb = hazard.side * hazard.edge;
+      const reach = Math.abs(kerb - (hazard.side > 0 ? hazard.from : hazard.to));
+      if (this._shove(racer, { lane: kerb, radius: reach - 0.85, soft: false, source: hazard.kind })) {
+        this._event('statue-hit', { racerId: racer.id, hazardId: hazard.id, kind: hazard.kind });
+      }
+      return;
     }
   }
 

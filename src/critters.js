@@ -25,6 +25,11 @@ export const CRITTER_KINDS = Object.freeze({
   // Rome: the rats scurry across in a hurry, the seagulls waddle and stop to stare at you.
   rat: { radius: 0.6, height: 0.8, speed: 3.2, pause: 1.4 },
   gull: { radius: 0.8, height: 1.3, speed: 1.4, pause: 2.8 },
+  // The Moon: the little grey dog with the black nose, built by a child and set loose up there. It bounds across.
+  dog: { radius: 0.9, height: 1.4, speed: 2.4, pause: 2 },
+  // The Rainbow Planet's birds, every colour there is: they flap across low over the road. Taller than they are
+  // big, because they fly at car height: a car has to be really up in the air to pass over one.
+  bird: { radius: 0.8, height: 2.4, speed: 3, pause: 1.6 },
 });
 /** How long an angry animal sits on the car it was hit by. Exactly what the children asked for. */
 export const ATTACK_TIME = 1.5;

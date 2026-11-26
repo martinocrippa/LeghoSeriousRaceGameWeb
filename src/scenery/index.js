@@ -31,6 +31,8 @@ const LOADERS = {
   intervallo: () => import('./intervallo.js'),
   varese: () => import('./varese.js'),
   roma: () => import('./roma.js'),
+  luna: () => import('./luna.js'),
+  arcobaleno: () => import('./arcobaleno.js'),
 };
 
 /** The modules loaded so far. */

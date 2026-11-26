@@ -5,6 +5,7 @@
 import { isLocalSceneryReserved, localGroundHoles } from '../local-scenery.js';
 import * as THREE from 'three';
 import { KNOCK_RISE, KNOCK_SLIDE, KNOCK_TIME, livePose } from '../critters.js';
+import { hazardState } from '../hazards.js';
 import { ROAD_Y, GROUND_REACH, SURFACE_COLORS, cobbleTexture, material, easeOutBack, mesh, worldPoint, alignToRoad, poseQuaternion, sectionStrip, sectionTube, strut, heightfield, seededRandom, checkerTexture, textTexture, ribbon } from './common.js';
 
 export const worldMethods = {
@@ -57,6 +58,7 @@ export const worldMethods = {
     this.buildBankings(track);
     this.buildObstacles(track);
     this.buildCritters(track);
+    this.buildHazards(track);
 
     const finish = new THREE.Group();
     const frame = track.frame(0);
@@ -403,6 +405,41 @@ export const worldMethods = {
           mesh(new THREE.BoxGeometry(0.06, 0.5, 0.06), yellow, group, side * 0.16, 0.3, 0.05).castShadow = false;
         }
         mesh(new THREE.BoxGeometry(0.4, 0.1, 0.5), dark, group, 0, 0.92, -0.75).castShadow = false; // black wing tips
+      } else if (critter.kind === 'bird') {
+        // A Rainbow Planet bird, flying low across the road: a round body in one bright colour, wings in another
+        // that flap (the "legs" that swing, about the long axis like the gull's), an orange beak and a tail fan.
+        const colours = [[0xff3b8d, 0x3ec1e6], [0xffd400, 0x9b4dff], [0x2fe07a, 0xff7a1a], [0x3e7bff, 0xffe14a], [0xff5a1f, 0x2fd6c8]];
+        let hash = 0;
+        for (const char of critter.id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+        const [bodyHex, wingHex] = colours[hash % colours.length];
+        const body = material(bodyHex, { roughness: 0.6, emissive: bodyHex, emissiveIntensity: 0.25 }), wing = tint(wingHex);
+        const ball = mesh(new THREE.SphereGeometry(0.5, 10, 8), body, group, 0, 1.6, 0);
+        ball.scale.set(0.85, 0.85, 1.25);
+        mesh(new THREE.SphereGeometry(0.32, 9, 7), body, group, 0, 1.95, 0.5);
+        const beak = mesh(new THREE.ConeGeometry(0.1, 0.36, 6), tint(0xff9a1a), group, 0, 1.92, 0.88);
+        beak.rotation.x = Math.PI / 2;
+        for (const side of [-1, 1]) {
+          mesh(new THREE.SphereGeometry(0.06, 5, 4), tint(0x15161c), group, side * 0.18, 2.04, 0.72).castShadow = false;
+          leg(new THREE.BoxGeometry(0.9, 0.08, 0.6), wing, side * 0.75, 1.7, 0, side, 'z');
+        }
+        const tail = mesh(new THREE.ConeGeometry(0.34, 0.6, 5), wing, group, 0, 1.6, -0.75);
+        tail.rotation.x = -Math.PI / 2;
+        tail.scale.set(1, 1, 0.3);
+      } else if (critter.kind === 'dog') {
+        // The Moon dog, as it was built (photo luna-cane): grey bricks, a tall sloping head, a long flat snout with
+        // a round black nose at its tip, thick square legs and a white tail curling up behind.
+        const grey = material(0xb3b7bc, { roughness: 0.85, emissive: 0x3a3d42, emissiveIntensity: 0.35 });
+        const light = tint(0xc9cdd1), dark = tint(0x1b1c20), white = tint(0xf2f0ea);
+        mesh(new THREE.BoxGeometry(0.7, 0.42, 1.5), grey, group, 0, 0.95, 0);
+        const head = mesh(new THREE.BoxGeometry(0.66, 0.7, 0.6), grey, group, 0, 1.4, 0.55);
+        head.rotation.x = -0.25;
+        mesh(new THREE.BoxGeometry(0.5, 0.12, 0.9), light, group, 0, 1.2, 1.15).castShadow = false;   // the snout
+        const nose = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.16, 12), dark, group, 0, 1.3, 1.6);
+        nose.rotation.x = Math.PI / 2;
+        for (const side of [-1, 1]) mesh(new THREE.SphereGeometry(0.06, 5, 4), dark, group, side * 0.2, 1.62, 0.78).castShadow = false;
+        const tail = mesh(new THREE.TorusGeometry(0.24, 0.07, 5, 10, Math.PI), white, group, 0, 1.15, -0.85);
+        tail.rotation.y = Math.PI / 2;
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) leg(new THREE.BoxGeometry(0.24, 0.75, 0.28), grey, sx * 0.24, 0.37, sz * 0.5, sx * sz);
       } else {
         // The Increa turtle, as the park scenery used to build it: a domed shell, a lighter plate, head and tail.
         const shell = mesh(new THREE.SphereGeometry(0.75, 10, 8), tint(0x3f6b2f), group, 0, 0.42, 0);
@@ -431,6 +468,96 @@ export const worldMethods = {
    * barrel-rolls to the verge, lies on its side kicking its legs, then pops back up (see `poseKnockedCritter`).
    * The race's own copy of the animal is used when there is one: getting back up shifts its walk clock.
    */
+  /**
+   * The giant statues (track.hazards, see hazards.js): minifigures eight metres tall at the roadside, each with its
+   * weapon on a pivot at the shoulder. Drawn from the circuit's own data and moved by hazardState on the race clock,
+   * like the animals, so the halberd you see coming down is the one that knocks you aside. The strip of road it
+   * hits is painted orange, so the children can see where not to be.
+   */
+  buildHazards(track) {
+    const models = this.world.userData.hazards = [];
+    if (!track.hazards?.length) return;
+    const tint = (hex, extra = {}) => material(hex, { roughness: 0.7, ...extra });
+    // Bright and nearly opaque: at half opacity over the grey tarmac the orange came out beige and nobody saw it.
+    const warn = material(0xff6a1a, { transparent: true, opacity: 0.82, depthWrite: false, emissive: 0x7a2a00, emissiveIntensity: 0.5 });
+    for (const hazard of track.hazards) {
+      const group = new THREE.Group();
+      group.name = `statue-${hazard.id}`;
+      const frame = track.frame(hazard.distance);
+      group.position.copy(worldPoint(track, hazard.distance, hazard.side * (hazard.edge + 3.6), 0));
+      // Local +z faces the road.
+      group.rotation.y = Math.atan2(-hazard.side * frame.dz, hazard.side * frame.dx);
+      const skin = hazard.kind === 'halberd' ? tint(0xf4f1e6) : tint(0xffd23f);
+      const [torsoHex, legsHex] = hazard.kind === 'halberd' ? [0xf4f1e6, 0xf4f1e6] : hazard.kind === 'spear' ? [0xc8262c, 0x2b2f36] : [0xf2f0ea, 0x2f5fb0];
+      const torso = tint(torsoHex), legs = tint(legsHex), dark = tint(0x15161c), grey = tint(0x9aa0a8);
+      mesh(new THREE.BoxGeometry(1.3, 0.5, 2.2), grey, group, 0, 0.25, 0);                    // the plinth
+      for (const side of [-1, 1]) mesh(new THREE.BoxGeometry(1.1, 2.6, 1.4), legs, group, side * 0.62, 1.8, 0);
+      mesh(new THREE.BoxGeometry(2.6, 0.5, 1.4), legs, group, 0, 3.3, 0);
+      const chest = mesh(new THREE.BoxGeometry(2.6, 2.6, 1.3), torso, group, 0, 4.85, 0);
+      chest.scale.set(1, 1, 1);
+      mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.6, 14), skin, group, 0, 7, 0);
+      for (const side of [-1, 1]) mesh(new THREE.SphereGeometry(0.14, 6, 5), dark, group, side * 0.35, 7.2, 0.9).castShadow = false;
+      if (hazard.kind === 'halberd') {
+        // The skeleton: ribs across the chest, a grin of teeth, black eye sockets.
+        for (let i = 0; i < 4; i += 1) mesh(new THREE.BoxGeometry(2.1, 0.14, 0.1), dark, group, 0, 4 + i * 0.5, 0.68).castShadow = false;
+        mesh(new THREE.BoxGeometry(0.8, 0.12, 0.1), dark, group, 0, 6.6, 0.92).castShadow = false;
+      } else if (hazard.kind === 'spear') {
+        // The knight: a black helmet with its visor slit and a gold crest.
+        mesh(new THREE.CylinderGeometry(1.05, 1.05, 1.3, 14), dark, group, 0, 7.45, 0);
+        mesh(new THREE.BoxGeometry(1.2, 0.18, 0.2), tint(0xf2f0ea), group, 0, 7.25, 1.02).castShadow = false;
+        mesh(new THREE.BoxGeometry(0.2, 0.8, 1.5), tint(0xf5c518), group, 0, 8.4, 0);
+      } else {
+        // The prisoner: black and white stripes and his black hair.
+        for (let i = 0; i < 4; i += 1) mesh(new THREE.BoxGeometry(2.64, 0.26, 1.34), dark, group, 0, 3.9 + i * 0.62, 0).castShadow = false;
+        mesh(new THREE.CylinderGeometry(1, 1, 0.5, 14), dark, group, 0, 7.85, -0.1);
+      }
+      // The arm on the far side hangs; the near one holds the weapon on a pivot at the shoulder.
+      mesh(new THREE.BoxGeometry(0.7, 2.4, 0.8), torso, group, -1.65, 4.9, 0);
+      const pivot = new THREE.Group();
+      pivot.position.set(1.65, 5.9, 0.2);
+      group.add(pivot);
+      mesh(new THREE.BoxGeometry(0.7, 2.2, 0.8), torso, pivot, 0, 1.1, 0);
+      mesh(new THREE.SphereGeometry(0.45, 8, 6), skin, pivot, 0, 2.3, 0);
+      // The weapon lies along the pivot's +y: raised it points up, brought down it lands on the road.
+      if (hazard.kind === 'halberd') {
+        mesh(new THREE.CylinderGeometry(0.16, 0.16, 12.8, 8), tint(0x6b4a2e), pivot, 0, 6.4, 0);
+        const blade = mesh(new THREE.BoxGeometry(0.25, 3, 2.2), grey, pivot, 0, 11.3, -0.8);
+        blade.castShadow = true;
+        mesh(new THREE.ConeGeometry(0.35, 1.6, 6), grey, pivot, 0, 13.6, 0);
+      } else if (hazard.kind === 'spear') {
+        mesh(new THREE.CylinderGeometry(0.18, 0.18, 12.4, 8), tint(0x8a5a2e), pivot, 0, 6.2, 0);
+        mesh(new THREE.ConeGeometry(0.55, 2.2, 6), tint(0xc9cdd1), pivot, 0, 13.4, 0);
+        mesh(new THREE.BoxGeometry(1.6, 1.2, 0.08), tint(0xc8262c), pivot, 0.85, 10.6, 0).castShadow = false;   // a pennant
+      } else {
+        for (let i = 0; i < 9; i += 1) mesh(new THREE.TorusGeometry(0.32, 0.1, 5, 8), dark, pivot, 0, 2.8 + i * 1.05, 0).rotation.y = i % 2 ? Math.PI / 2 : 0;
+        mesh(new THREE.IcosahedronGeometry(1.4, 1), dark, pivot, 0, 12.6, 0);
+      }
+      group.traverse((child) => { child.userData.dynamic = true; });
+      this.world.add(group);
+      // The patch of road the blow lands on.
+      const zone = ribbon(track, hazard.distance - 2.4, 4.8, hazard.to - hazard.from, (hazard.from + hazard.to) / 2, ROAD_Y + 0.03, warn, 6);
+      zone.receiveShadow = false;
+      this.world.add(zone);
+      // Angles about the shoulder: raised at rest, and down so the business end lands on the far side of the
+      // orange patch (halberd tip, spear point and ball all reach ~12 m out, just past the middle of the road).
+      const rest = { halberd: 0.25, spear: 1.15, ball: 0.55 }[hazard.kind];
+      const hit = { halberd: 2.0, spear: 1.95, ball: 1.85 }[hazard.kind];
+      models.push({ hazard, pivot, rest, hit });
+    }
+  },
+
+  updateHazards(time) {
+    const models = this.world?.userData.hazards;
+    if (!models?.length) return;
+    for (const { hazard, pivot, rest, hit } of models) {
+      const { state, swing } = hazardState(hazard, time);
+      // Wind-up: the weapon goes back a little further and trembles. The blow: down onto the road and back up.
+      const back = state === 'windup' ? 0.3 + Math.sin(time * 38) * 0.06 : 0;
+      pivot.rotation.x = rest - back + (hit - rest) * swing;
+      if (hazard.kind === 'ball') pivot.rotation.y = state === 'windup' ? time * 14 : 0;
+    }
+  },
+
   updateCritters(time, race) {
     const models = this.world?.userData.critters;
     if (!models?.size) return;
@@ -804,7 +931,8 @@ export const worldMethods = {
     if (theme.clouds) {
       this.clouds = new THREE.Group();
       const cloudMat = material(theme.cloudColor ?? 0xffffff, { roughness: 1 });
-      for (let i = 0; i < 15; i += 1) {
+      // `cloudCount`: "a blue sky with few clouds" (the Rainbow Planet). The default stays 15, draw for draw.
+      for (let i = 0; i < (theme.cloudCount ?? 15); i += 1) {
         const cloud = new THREE.Group();
         cloud.position.set((random() - 0.5) * 360, 47 + random() * 26, (random() - 0.5) * 300);
         for (let p = 0; p < 4; p += 1) {
@@ -859,10 +987,24 @@ export const worldMethods = {
         this.stars.add(points);
         return points;
       });
-      const moonMat = material(0xfff7dc, { emissive: 0xfff0c4, emissiveIntensity: 0.85, fog: false });
-      const moon = mesh(new THREE.SphereGeometry(13, 22, 16), moonMat, this.stars, -250, 290, -440);
-      const halo = mesh(new THREE.SphereGeometry(21, 22, 16), material(0xfff7dc, { transparent: true, opacity: 0.1, fog: false, depthWrite: false }), this.stars, -250, 290, -440);
-      for (const object of [moon, halo]) { object.castShadow = false; object.receiveShadow = false; object.userData.dynamic = true; }
+      // On the Moon (`stars.earth`) the big light in the sky is the Earth: blue, with green land and white clouds.
+      const earth = !!theme.stars.earth;
+      const moonMat = earth ? material(0x2f7fe0, { emissive: 0x1a4fa0, emissiveIntensity: 0.7, fog: false }) : material(0xfff7dc, { emissive: 0xfff0c4, emissiveIntensity: 0.85, fog: false });
+      const moon = mesh(new THREE.SphereGeometry(earth ? 34 : 13, 22, 16), moonMat, this.stars, -250, 290, -440);
+      const halo = mesh(new THREE.SphereGeometry(earth ? 44 : 21, 22, 16), material(earth ? 0x8fd0ff : 0xfff7dc, { transparent: true, opacity: earth ? 0.16 : 0.1, fog: false, depthWrite: false }), this.stars, -250, 290, -440);
+      const lights = [moon, halo];
+      if (earth) {
+        const land = material(0x4caf50, { emissive: 0x1f6a2a, emissiveIntensity: 0.6, fog: false });
+        const cloud = material(0xffffff, { emissive: 0xbfc8d0, emissiveIntensity: 0.6, fog: false });
+        for (const [lat, lon, size, mat] of [[0.5, 0.4, 13, land], [-0.3, 1.2, 10, land], [0.1, 2.6, 15, land], [0.9, 2, 9, cloud], [-0.7, 0.2, 11, cloud], [0.2, -0.6, 8, cloud]]) {
+          const patch = mesh(new THREE.SphereGeometry(size, 12, 8), mat, moon, Math.cos(lat) * Math.cos(lon) * 31, Math.sin(lat) * 31, Math.cos(lat) * Math.sin(lon) * 31);
+          patch.scale.set(1, 1, 0.35);
+          patch.lookAt(0, 0, 0);
+          lights.push(patch);
+        }
+        moon.lookAt(0, 0, 0);
+      }
+      for (const object of lights) { object.castShadow = false; object.receiveShadow = false; object.userData.dynamic = true; }
       this.world.add(this.stars);
     }
   }

@@ -6,6 +6,7 @@
 import { compileSections } from './sections.js';
 import { checkObstacles, normalizeObstacle } from './obstacles.js';
 import { checkCritters, normalizeCritter } from './critters.js';
+import { checkHazards, normalizeHazard } from './hazards.js';
 import { boxRow, ramp, pad, solid } from './track-helpers.js';
 import { NOTTE_TRACK } from './tracks/notte.js';
 import { BRUGHERIO_TRACK } from './tracks/brugherio.js';
@@ -23,6 +24,8 @@ import { ALBA_TRACK } from './tracks/alba.js';
 import { INTERVALLO_TRACK } from './tracks/intervallo.js';
 import { VARESE_TRACK } from './tracks/varese.js';
 import { ROMA_TRACK } from './tracks/roma.js';
+import { LUNA_TRACK } from './tracks/luna.js';
+import { ARCOBALENO_TRACK } from './tracks/arcobaleno.js';
 
 const SAMPLE_COUNT = 2048;
 /** Road surfaces a circuit may switch between along the lap; the renderer picks colours and textures from these. */
@@ -92,8 +95,10 @@ export function weatherIndex(theme, lap, laps) {
 }
 
 export function createTrack(definition) {
-  const { id, name, description = '', tagline = '', laps = 3, roadWidth = 14, length, controlPoints, ramps = [], boosts = [], boxes = [], landmarks = [], elevation = [], gates = [], shortcuts = [], loops = [], surfaces = [], bankings = [], obstacles = [], critters = [], theme = {} } = definition || {};
+  const { id, name, description = '', tagline = '', laps = 3, roadWidth = 14, length, controlPoints, ramps = [], boosts = [], boxes = [], landmarks = [], elevation = [], gates = [], shortcuts = [], loops = [], surfaces = [], bankings = [], obstacles = [], critters = [], hazards = [], gravity = 1, theme = {} } = definition || {};
   const check = (condition, message) => { if (!condition) throw new Error(`Track "${id}": ${message}`); };
+  // `gravity`: a share of the Earth's, for circuits off the Earth (the Moon). Jumps last longer, nothing else changes.
+  check(Number.isFinite(gravity) && gravity >= 0.3 && gravity <= 1, 'gravity must be between 0.3 and 1');
   check(typeof id === 'string' && id, 'needs an id');
   check(Array.isArray(controlPoints) && controlPoints.length >= 4 && controlPoints.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)), 'needs at least four finite control points');
   check(Number.isFinite(length) && length > 0, 'needs a positive length');
@@ -261,10 +266,14 @@ export function createTrack(definition) {
   // Animals crossing the road (see critters.js): data like the obstacles, so the race knows where they are.
   const critterList = critters.map((item, index) => normalizeCritter(item, index, roadWidth));
   checkCritters(critterList, { length, ramps, sections }, (message) => check(false, message));
+  // Giant statues striking across half the road on a beat (see hazards.js).
+  const hazardList = hazards.map((item, index) => normalizeHazard(item, index, roadWidth));
+  checkHazards(hazardList, { length, ramps, boxes, sections }, (message) => check(false, message));
   return Object.freeze({
-    id, name, description, tagline, laps, roadWidth, length, theme: fullTheme, controlPoints: points,
+    id, name, description, tagline, laps, roadWidth, length, gravity, theme: fullTheme, controlPoints: points,
     obstacles: obstacleList.map((item) => Object.freeze(item)),
     critters: critterList.map((item) => Object.freeze(item)),
+    hazards: hazardList.map((item) => Object.freeze(item)),
     ramps: copyItems(ramps, 'ramp'), boosts: copyItems(boosts, 'boost pad'), boxes: copyItems(boxes, 'box'),
     landmarks: landmarks.map(item => ({ ...item })), gates: copyItems(gates, 'gate'),
     elevationBumps: bumps, hasElevation: bumps.length > 0, elevation: elevationAt, slope: slopeAt, headroom: headroomAt, groundHeight,
@@ -379,6 +388,8 @@ export const TRACK_DEFINITIONS = [
   INTERVALLO_TRACK,
   VARESE_TRACK,
   ROMA_TRACK,
+  LUNA_TRACK,
+  ARCOBALENO_TRACK,
 ];
 
 export const TRACKS = TRACK_DEFINITIONS.map(createTrack);

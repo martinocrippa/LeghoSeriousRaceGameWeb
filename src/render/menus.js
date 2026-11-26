@@ -167,6 +167,7 @@ export const menusMethods = {
     this.animateSky(step);
     this.localScenery?.userData.animate?.(this.clock, step, [], track);
     this.updateCritters(this.clock, null);
+    this.updateHazards(this.clock);
     this.renderer.setScissorTest(false);
     this.renderer.setViewport(0, 0, this.width, this.height);
     this.renderer.render(this.scene, camera);
@@ -216,6 +217,7 @@ export const menusMethods = {
     // ferry crossing a lake, has to show what it does within the few seconds a child spends on this screen.
     this.localScenery?.userData.animate?.(this.clock * PREVIEW_TIME_SCALE, step * PREVIEW_TIME_SCALE, [], this.track);
     this.updateCritters(this.clock * PREVIEW_TIME_SCALE, null);
+    this.updateHazards(this.clock * PREVIEW_TIME_SCALE);
     this.renderer.setScissorTest(false);
     this.renderer.setViewport(0, 0, this.width, this.height);
     this.renderer.render(this.scene, camera);
