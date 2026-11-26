@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {openScreen} from './helpers.js';
 
-for(const [id,name,landmark] of [['brugherio','Brugherio in Festa','sanbartolomeo'],['milano','Milano Sprint','duomo'],['como','Il Giro del Lago di Como','comocity'],['increa','Parco Increa Rally','school'],['villasanta','Villasanta Centro','home'],['crete','Crete Senesi al Tramonto','amiata'],['bergamo','Bergamo di Notte','cittaalta'],['aprica','Aprica: Corso Roma','chalet'],['stadio','Stadio degli Azzurri d’Italia','arena'],['notte','Notte Stellata in Brianza','montevecchia'],['adda','L’Adda d’Autunno','madonnadelbosco'],['bernina','Passo del Bernina','ghiacciaio'],['arca','Il Campo dell’Arca','chiesa'],['regnano','Regnano Castello','castello'],['magra','Golfo del Magra al Tramonto','cave'],['alba','La Scuola all’Alba','anfiteatro'],['intervallo','L’Aula all’Intervallo','banchi'],['varese','Varese Town','diamante'],['roma','Roma di Sera','colosseo']]) {
+for(const [id,name,landmark] of [['brugherio','Brugherio in Festa','sanbartolomeo'],['milano','Milano Sprint','duomo'],['como','Il Giro del Lago di Como','comocity'],['increa','Parco Increa Rally','school'],['villasanta','Villasanta Centro','home'],['crete','Crete Senesi al Tramonto','amiata'],['bergamo','Bergamo di Notte','cittaalta'],['aprica','Aprica: Corso Roma','chalet'],['stadio','Stadio degli Azzurri d’Italia','arena'],['notte','Notte Stellata in Brianza','montevecchia'],['adda','L’Adda d’Autunno','madonnadelbosco'],['bernina','Passo del Bernina','ghiacciaio'],['arca','Il Campo dell’Arca','chiesa'],['regnano','Regnano Castello','castello'],['magra','Golfo del Magra al Tramonto','cave'],['alba','La Scuola all’Alba','anfiteatro'],['intervallo','L’Aula all’Intervallo','banchi'],['varese','Varese Town','diamante'],['roma','Roma di Sera','colosseo'],['luna','Sulla Luna','razzo'],['arcobaleno','Il Pianeta Arcobaleno','mostro']]) {
  test(`${id} has its own scenery and supports racing and returning to the track picker`,async({page})=>{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await openScreen(page,'track');
@@ -80,7 +80,7 @@ for(const [id,name,landmark] of [['brugherio','Brugherio in Festa','sanbartolome
   if(id==='magra'){
     for(const name of ['magra-mare','magra-fiume','magra-gallerie'])
       expect(await page.evaluate(n=>!!window.__BRICK_RACERS__.renderer.world.getObjectByName(n),name)).toBe(true);
-    for(const [at,shot] of [[110,'spiaggia'],[390,'cave'],[650,'luni'],[900,'monastero'],['luna','Sulla Luna','razzo'],['arcobaleno','Il Pianeta Arcobaleno','mostro']]){
+    for(const [at,shot] of [[110,'spiaggia'],[390,'cave'],[650,'luni'],[900,'monastero']]){
       await page.evaluate(d=>{const {race,renderer}=window.__BRICK_RACERS__;renderer.clock=9;race.racers[0].progress=d;race.racers[0].lane=0;renderer.cameraInitialized=[false,false];},at);
       await page.waitForTimeout(220);
       await page.screenshot({path:`artifacts/track-magra-${shot}.png`});
