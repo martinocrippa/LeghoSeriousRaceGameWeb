@@ -169,6 +169,43 @@ export function build(kit, scene, track, layout) {
     peak.castShadow = false;
   }
 
+  // Rocks and little rocks everywhere, thickest close to the road, as on the plate of the photo: lumpy boulders and
+  // stacks of grey bricks of every height, packed in right up to the verge.
+  const field = new THREE.Group(); field.name = 'luna-rocce'; scene.add(field);
+  const rockRandom = seeded(5150);
+  const roadPoints = track.points(300);
+  const craters = craterLayout(track, layout);
+  const placed = [];
+  for (let tries = 0; tries < 2400 && placed.length < 230; tries += 1) {
+    const p = roadPoints[Math.floor(rockRandom() * roadPoints.length)];
+    const side = rockRandom() < 0.5 ? -1 : 1;
+    // Most of them within 30 m of the road, the rest further out.
+    const off = track.roadWidth / 2 + 3 + (rockRandom() < 0.7 ? rockRandom() * 28 : 28 + rockRandom() * 70);
+    const x = p.x + p.dz * off * side, z = p.z - p.dx * off * side;
+    const size = 0.6 + rockRandom() ** 2 * 4.5;
+    let gap = Infinity;
+    for (const q of roadPoints) gap = Math.min(gap, Math.hypot(q.x - x, q.z - z));
+    if (gap < track.roadWidth / 2 + 2 + size) continue;
+    if (layout.landmarks.some((l) => Math.hypot(l.x - x, l.z - z) < (RESERVED[l.kind] || 23))) continue;
+    if (craters.some((c) => Math.hypot(c.x - x, c.z - z) < c.radius + size)) continue;
+    if (placed.some((q) => Math.hypot(q.x - x, q.z - z) < q.size + size + 0.6)) continue;
+    placed.push({ x, z, size });
+    const y = kit.groundAt(x, z);
+    if (rockRandom() < 0.55) {
+      const lump = mesh(field, new THREE.IcosahedronGeometry(size, 0), rockRandom() < 0.5 ? GREY : rockRandom() < 0.5 ? LIGHT : DARK, x, y + size * 0.55, z);
+      lump.rotation.set(rockRandom() * 3, rockRandom() * 3, rockRandom() * 3);
+      lump.scale.y = 0.6 + rockRandom() * 0.7;
+    } else {
+      // A stack of grey bricks, each a little smaller and turned, like the blocks glued on the plate.
+      const layers = 1 + Math.floor(rockRandom() * 4);
+      for (let i = 0; i < layers; i += 1) {
+        const w = size * (1.8 - i * 0.3), d = size * (1.2 - i * 0.15);
+        const brick = box(field, w, size * 0.8, d, [GREY, LIGHT, DARK][Math.floor(rockRandom() * 3)], x, y + size * 0.4 + i * size * 0.8, z);
+        brick.rotation.y = rockRandom() * Math.PI;
+      }
+    }
+  }
+
   // The Moon's own red satellite: the red brick figure of the photo, wings out, an orange light under it.
   const satellite = new THREE.Group(); satellite.name = 'luna-satellite'; scene.add(satellite);
   const glowRed = new THREE.MeshStandardMaterial({ color: RED, emissive: 0x8a1010, emissiveIntensity: 0.9, fog: false });

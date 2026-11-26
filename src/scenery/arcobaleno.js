@@ -13,20 +13,33 @@ import * as THREE from 'three';
 import { seeded } from '../random.js';
 
 export const streetHouses = 0;
-export const RESERVED = { mostro: 22, gallina: 26, cannone: 22, bandiera: 16, cespuglio: 16 };
+export const RESERVED = { mostro: 30, gallina: 26, cannone: 22, bandiera: 16, cespuglio: 16 };
 
 const PLATES = [0xe5203a, 0xf5c518, 0x8fb39a, 0xd9c08a, 0x1f5fd0, 0x2b2f36, 0xf2f0ea, 0x2f9a55];
 const WATER = 0x3fb6f2;
 
 /** The river: across the road at the little bridge, out over the plain one way and into a pond the other. */
+const riverCache = new WeakMap();
 function riverPath(track) {
-  const bridge = track.elevationBumps?.find((bump) => bump.height < 6) || { distance: 560 };
-  const f = track.frame(bridge.distance ?? bridge.center ?? 560);
-  const path = [];
-  for (let s = -46; s <= 230; s += 6) {
-    const wiggle = Math.abs(s) < 16 ? 0 : Math.sin(s / 26) * 14 * Math.min(1, (Math.abs(s) - 16) / 30);
-    path.push({ x: f.x + f.dz * s + f.dx * wiggle, z: f.z - f.dx * s + f.dz * wiggle });
-  }
+  if (riverCache.has(track)) return riverCache.get(track);
+  const bridge = track.elevationBumps?.find((bump) => bump.kind === 'fiume');
+  if (!bridge) { riverCache.set(track, []); return []; }
+  const f = track.frame(bridge.distance);
+  const road = track.points(400).filter((p) => Math.abs(track.wrap(p.distance - bridge.distance + track.length / 2) - track.length / 2) > 40);
+  const build = (sign) => {
+    const path = [];
+    for (let s = -46; s <= 230; s += 6) {
+      const wiggle = Math.abs(s) < 16 ? 0 : Math.sin(s / 26) * 14 * Math.min(1, (Math.abs(s) - 16) / 30);
+      path.push({ x: f.x + f.dz * s * sign + f.dx * wiggle, z: f.z - f.dx * s * sign + f.dz * wiggle });
+    }
+    return path;
+  };
+  // The river runs out to the side with room (on a figure of eight the other side is the other strand of road),
+  // and the pond at its inner end sits where there is space for it.
+  const clearance = (path) => Math.min(...path.map((p) => Math.min(...road.map((q) => Math.hypot(p.x - q.x, p.z - q.z)))));
+  const options = [build(1), build(-1)];
+  const path = clearance(options[0]) >= clearance(options[1]) ? options[0] : options[1];
+  riverCache.set(track, path);
   return path;
 }
 
@@ -72,16 +85,16 @@ export function build(kit, scene, track, layout) {
   });
 
   // The silo under the hump: a round tower in rainbow bands, its flat roof just under the road at the top.
-  const hump = track.elevationBumps?.find((bump) => bump.height >= 6);
+  const hump = track.elevationBumps?.find((bump) => bump.kind === 'silos');
   if (hump) {
-    const at = hump.distance ?? 250, top = track.elevation(at);
+    const at = hump.distance, top = track.elevation(at);
     const f = track.frame(at);
     const silo = new THREE.Group(); silo.name = 'arcobaleno-silos'; silo.position.set(f.x, 0, f.z); scene.add(silo);
     const bands = [0xe5203a, 0xff7a1a, 0xf5c518, 0x2f9a55, 0x1f5fd0, 0x7a4ad9];
-    const band = (top - 0.6) / bands.length;
-    bands.forEach((colour, i) => cyl(silo, 9, band, colour, 0, band * (i + 0.5), 0, 24));
-    cyl(silo, 9.6, 0.5, 0xf2f0ea, 0, top - 0.55, 0, 24);
-    for (let i = 0; i < 10; i += 1) box(silo, 1.6, 0.25, 0.4, 0x9aa0a8, 9.3 * Math.cos(2.4), 0.8 + i * 0.8, 9.3 * Math.sin(2.4));   // a ladder
+    // The bands run right up under the deck: a wider white cap on top read as a disc holding the road up.
+    const band = (top - 0.35) / bands.length;
+    bands.forEach((colour, i) => cyl(silo, 7.4, band, colour, 0, band * (i + 0.5), 0, 24));
+    for (let i = 0; i < 10; i += 1) box(silo, 1.6, 0.25, 0.4, 0x9aa0a8, 7.7 * Math.cos(2.4), 0.8 + i * 0.8, 7.7 * Math.sin(2.4));   // a ladder
   }
 
   // The river and its pond.
@@ -105,12 +118,14 @@ export function build(kit, scene, track, layout) {
 
   const monsters = [];
   let chicken = null, cannon = null, pennant = null;
-  const monsterColours = [[0x1f5fd0, 0x2b2f36], [0x3ec1e6, 0xe5203a], [0x2f9a55, 0xf5c518]];
+  const monsterColours = [[0x1f5fd0, 0x2b2f36], [0x3ec1e6, 0xe5203a], [0x7a4ad9, 0xf5c518], [0x2f9a55, 0xe5203a], [0xf5c518, 0x1f5fd0]];
   const builders = {
     // A monster head (photo pianeta-arcobaleno-mostro): a big block head with two round white eyes, a red tongue
     // and teeth, and a jaw on a hinge that opens and shuts. The mouth faces the road.
-    mostro(g) {
+    mostro(root) {
       const [skin, trim] = monsterColours[monsters.length % monsterColours.length];
+      // Half as big again as the first version: from the chase camera they were heads, now they are monsters.
+      const g = new THREE.Group(); g.scale.setScalar(1.5); g.position.z = -6; root.add(g);
       box(g, 4, 4, 4, trim, 0, 2, -2);
       box(g, 10, 5, 8, skin, 0, 8.5, -2);                    // the top of the head
       box(g, 10.2, 1, 8.2, trim, 0, 11.2, -2);
@@ -206,6 +221,47 @@ export function build(kit, scene, track, layout) {
       flock.add(bird);
       kit.dynamic(bird);
       routes.push({ bird, wings, from: monsters[i % monsters.length], to: monsters[(i + 1) % monsters.length], offset: i * (ROUTE_TIME / (monsters.length * 2)) * 2.1 });
+    }
+  }
+
+  // Rainbow arches over the road: seven bands, legs well off the tarmac, the top high above the chase camera.
+  const arches = new THREE.Group(); arches.name = 'arcobaleno-archi'; scene.add(arches);
+  const ARCH_COLOURS = [0xe5203a, 0xff7a1a, 0xf5c518, 0x2f9a55, 0x3ec1e6, 0x1f5fd0, 0x7a4ad9];
+  for (const at of [40, 250, 560]) {
+    const f = track.frame(at);
+    const arch = new THREE.Group();
+    arch.position.set(f.x, kit.groundAt(f.x, f.z), f.z);
+    arch.rotation.y = Math.atan2(f.dx, f.dz);
+    ARCH_COLOURS.forEach((colour, i) => {
+      const bandMesh = mesh(arch, new THREE.TorusGeometry(22 - i * 0.9, 0.48, 6, 28, Math.PI), colour, 0, 0, 0);
+      bandMesh.castShadow = false;
+    });
+    arches.add(arch);
+  }
+
+  // Brick towers all around the plain: giant 2x4 bricks stacked crosswise, in every colour, some very tall.
+  const towers = new THREE.Group(); towers.name = 'arcobaleno-torri'; scene.add(towers);
+  const towerRandom = seeded(4711);
+  const spots = [];
+  for (let tries = 0; tries < 400 && spots.length < 30; tries += 1) {
+    const x = bounds.minX - 110 + towerRandom() * (bounds.maxX - bounds.minX + 220);
+    const z = bounds.minZ - 110 + towerRandom() * (bounds.maxZ - bounds.minZ + 220);
+    if (road.some((p) => Math.hypot(p.x - x, p.z - z) < track.roadWidth / 2 + 16)) continue;
+    if (layout.landmarks.some((l) => Math.hypot(l.x - x, l.z - z) < (RESERVED[l.kind] || 23) + 8)) continue;
+    if (spots.some((s) => Math.hypot(s.x - x, s.z - z) < 22)) continue;
+    if (isReserved(track, layout, x, z)) continue;
+    spots.push({ x, z });
+  }
+  for (const { x, z } of spots) {
+    const layers = 2 + Math.floor(towerRandom() * 7);
+    const y0 = kit.groundAt(x, z);
+    for (let i = 0; i < layers; i += 1) {
+      const colour = PLATES[Math.floor(towerRandom() * PLATES.length)];
+      const across = i % 2 === 0;
+      box(towers, across ? 9 : 4.5, 3.4, across ? 4.5 : 9, colour, x, y0 + 1.7 + i * 3.4, z);
+      if (i === layers - 1) for (const [dx, dz] of across ? [[-2.25, -1.1], [2.25, -1.1], [-2.25, 1.1], [2.25, 1.1]] : [[-1.1, -2.25], [1.1, -2.25], [-1.1, 2.25], [1.1, 2.25]]) {
+        cyl(towers, 1.05, 0.9, colour, x + dx, y0 + 3.4 * layers + 0.45, z + dz, 12);
+      }
     }
   }
 
