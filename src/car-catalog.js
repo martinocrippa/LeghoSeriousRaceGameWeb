@@ -56,7 +56,26 @@ export const CAR_DETAILS = Object.freeze(new Set([
   'rex', 'rig', 'rocket', 'rod', 'six', 'snowcat', 'stego', 'tank', 'trike', 'van',
   'airliner', 'launcher', 'minitruck', 'pickup',
   'bombolone', 'pulmino',
+  'giallona', 'redfire', 'largetta', 'rotelle', 'lucino', 'storm', 'trasformer',
 ]));
+
+/**
+ * The tracks that run through a town. The Trasformer is a van that only drives into its monster base when there are
+ * mountains to climb, as its builder explained; in town it races as the van alone. A list and not a flag on each
+ * track, so the rule for this one car stays in one place; tests/trasformer.test.js checks every id exists.
+ */
+export const CITY_TRACKS = Object.freeze(new Set([
+  'milano', 'bergamo', 'como', 'brugherio', 'villasanta', 'roma', 'varese', 'stadio', 'alba', 'intervallo',
+]));
+
+/**
+ * The spec a car races with on a given track. Every car is itself everywhere, except one that declares a `cityForm`:
+ * on a city track that form replaces its body, wheels and size. Pure, so the simulation and the renderer agree.
+ */
+export function specForTrack(spec, trackId) {
+  if (!spec?.cityForm || !CITY_TRACKS.has(trackId)) return spec;
+  return { ...spec, ...spec.cityForm };
+}
 export const DETAIL_SHAPE = Object.freeze({ fin: 'racer', crate: 'buggy' });
 
 const fromSample = (file, spec) => ({
@@ -118,4 +137,19 @@ export const SAMPLE_CARS = [
   // bricks in front of a long smoked canopy, with gold flames streaming out of the back and white tyres on red hubs.
   fromSample('buggy-bombolone', { id: 'sample-bombolone', name: 'Buggy Bombolone', color: '#f5c518', accent: '#5a6068', palette: ['#f5c518', '#5a6068', '#15161c', '#c8b48a'], shape: 'buggy', width: 1.75, length: 3.3, height: 1.45, ride: 0.5, rims: '#2b2f36', axles: [{ z: 0.32, spread: 0.5, radius: 0.36, width: 0.3, steer: true }, { z: -0.3, spread: 0.52, radius: 0.48, width: 0.42, drive: true }], detail: 'bombolone', suit: '#1f63d6', helmet: '#f5c518', description: 'Buggy giallo sul telaio grigio scuro: ruotine davanti, gommoni dietro, l’alettone giallo, i fari di vetro e due bombole alte dietro il pilota.' }),
   fromSample('pulmino-fume', { id: 'sample-pulmino', name: 'Pulmino Fumé', color: '#d8262c', accent: '#f2f0ea', palette: ['#d8262c', '#f2f0ea', '#f5c518', '#1f5fd0'], shape: 'truck', width: 1.7, length: 3.6, height: 1.5, ride: 0.45, axles: [{ z: 0.33, spread: 0.5, radius: 0.3, width: 0.17, steer: true, rim: '#d8262c' }, { z: -0.33, spread: 0.5, radius: 0.3, width: 0.17, drive: true, rim: '#d8262c' }], tyres: '#ddd5bf', hub: 0.74, detail: 'pulmino', suit: '#e58fc4', helmet: '#2f9a55', description: 'Mattoncini rossi, gialli e bianchi uno sopra l’altro, il baule marrone dietro con le fiamme d’oro, la cupola fumé sulla base blu e le ruote bianche coi cerchi rossi.' }),
+  // The fifth batch (26/11/2026), and again the wheels come first: the children went wild with tyres left bare, little
+  // ones in front and huge ones behind. Giallona and Redfire are one chassis built twice; the radius of every tyre
+  // is measured on the photos against the body, which stays narrow so the tyres stand clear of it.
+  fromSample('giallona', { id: 'sample-giallona', name: 'Giallona', color: '#f5b800', accent: '#5d646b', palette: ['#f5b800', '#5d646b', '#15161c', '#f2f0ea'], shape: 'truck', width: 2.1, length: 3.4, height: 1.9, ride: 0.62, knobby: true, rims: '#f5c518', axles: [{ z: 0.32, spread: 0.5, radius: 0.6, width: 0.46, steer: true, rim: '#f5c518' }, { z: -0.32, spread: 0.5, radius: 0.62, width: 0.48, drive: true, rim: '#8e949c' }], detail: 'giallona', suit: '#15161c', helmet: '#f5b800', description: 'Gialla e stretta in mezzo a quattro ruotoni scoperti, cerchi gialli davanti e grigi dietro, il motore grigio sul retro e sul tetto nero le punte bianche e due luci gialle.' }),
+  fromSample('redfire', { id: 'sample-redfire', name: 'Redfire', color: '#d8262c', accent: '#5d646b', palette: ['#d8262c', '#5d646b', '#9ccc3a', '#d9c9a3'], shape: 'truck', width: 2.1, length: 3.4, height: 1.6, ride: 0.62, knobby: true, rims: '#f2f0ea', axles: [{ z: 0.32, spread: 0.5, radius: 0.6, width: 0.46, steer: true, rim: '#f2f0ea' }, { z: -0.32, spread: 0.5, radius: 0.62, width: 0.48, drive: true, rim: '#f2f0ea' }], detail: 'redfire', suit: '#5d646b', helmet: '#d8262c', description: 'Rossa, con la presa d’aria grigia sul cofano, il motore grigio dietro e quattro ruotoni scoperti coi cerchi bianchi.' }),
+  fromSample('veloce-largetta', { id: 'sample-largetta', name: 'Veloce Largetta', color: '#15161c', accent: '#9aa3ab', palette: ['#15161c', '#9aa3ab', '#d8262c', '#f5c518'], shape: 'racer', width: 2.2, length: 4.4, height: 0.85, ride: 0.42, axles: [{ z: 0.36, spread: 0.52, radius: 0.34, width: 0.26, steer: true, rim: '#d9dde3' }, { z: -0.38, spread: 0.52, radius: 0.36, width: 0.3, drive: true, rim: '#2b2f36' }], detail: 'largetta', suit: '#d8262c', helmet: '#f5c518', description: 'Piatta piatta e larghissima: l’alettone davanti, il motore sul cofano, la cupola fumé e dietro un mare di mattoncini di tutti i colori.' }),
+  fromSample('due-rotelle', { id: 'sample-rotelle', name: 'Due Rotelle', color: '#1f5fd0', accent: '#9ccc3a', palette: ['#1f5fd0', '#9ccc3a', '#e5203a', '#6b4a2e'], shape: 'racer', width: 1.2, length: 2.4, height: 1.2, ride: 0.42, axles: [{ z: 0.38, spread: 0, radius: 0.3, width: 0.18, steer: true, rim: '#f2f0ea' }, { z: -0.34, spread: 0, radius: 0.3, width: 0.2, drive: true, rim: '#f2f0ea' }], detail: 'rotelle', suit: '#9ccc3a', helmet: '#1f5fd0', description: 'La motina blu: il parabrezza trasparente, i mattoncini verde lime, il manubrio blu e due ruotine bianche.' }),
+  fromSample('lucino', { id: 'sample-lucino', name: 'Lucino', color: '#c81e24', accent: '#7fd6e0', palette: ['#c81e24', '#7fd6e0', '#f5c518', '#2f9a55'], shape: 'truck', width: 1.4, length: 2.6, height: 1.75, ride: 0.4, knobby: true, axles: [{ z: 0.3, spread: 0.5, radius: 0.3, width: 0.24, steer: true, rim: '#ff7a4a' }, { z: -0.3, spread: 0.5, radius: 0.3, width: 0.24, drive: true, rim: '#f2f0ea' }], detail: 'lucino', suit: '#f5c518', helmet: '#7fd6e0', description: 'Il furgoncino mini mini: un parabrezza enorme, il tetto pieno di luci rosse e azzurre e dietro le luci arancioni.' }),
+  fromSample('desert-storm', { id: 'sample-storm', name: 'Desert Storm', color: '#2f9bd8', accent: '#9aa3ab', palette: ['#2f9bd8', '#9aa3ab', '#f5a623', '#6b3a22'], shape: 'buggy', width: 1.9, length: 3.6, height: 1.5, ride: 0.56, axles: [{ z: 0.33, spread: 0.5, radius: 0.38, width: 0.28, steer: true, rim: '#f5c518', knobby: true }, { z: -0.3, spread: 0.52, radius: 0.58, width: 0.5, drive: true, rim: '#2b2f36' }], detail: 'storm', suit: '#f2f0ea', helmet: '#e0142a', description: 'Da Parigi-Dakar: gomme tassellate coi cerchi gialli davanti, ruotoni lisci dietro, il rubino rosso con la catena, le prese d’aria e un parabrezza enorme.' }),
+  // Two vehicles in one. The van has six little wheels and a drone on the roof; when the road climbs it drives into
+  // the red base and becomes a monster truck, with an engine and a fan that push hard uphill (`climber`). In town
+  // it races as the van alone: `cityForm` is what specForTrack swaps in on the CITY_TRACKS.
+  fromSample('trasformer', { id: 'sample-trasformer', name: 'Trasformer', color: '#d8262c', accent: '#e0b03a', palette: ['#d8262c', '#e0b03a', '#9aa3ab', '#15161c'], shape: 'truck', width: 2.1, length: 3.6, height: 2.6, ride: 0.95, axles: [{ z: 0.26, spread: 0.42, radius: 0.5, width: 0.4, steer: true, rim: '#c9a43a' }, { z: -0.26, spread: 0.42, radius: 0.5, width: 0.4, drive: true, rim: '#c9cdd1' }], detail: 'trasformer', form: 'monster', climber: true, suit: '#1f5fd0', helmet: '#f5c518',
+    cityForm: { form: 'van', width: 1.4, length: 2.8, height: 1.6, ride: 0.42, climber: false, axles: [{ z: 0.28, spread: 0.46, radius: 0.26, width: 0.2, steer: true, rim: '#f5c518' }, { z: 0, spread: 0.46, radius: 0.26, width: 0.2, drive: true, rim: '#ff6a3a' }, { z: -0.28, spread: 0.46, radius: 0.26, width: 0.2, drive: true, rim: '#f5c518' }] },
+    description: 'Due auto in una: il furgoncino a sei ruote col drone sul tetto e, quando la strada sale, la base rossa da monster truck con il motore e la ventola che spingono forte. In città corre solo il furgoncino.' }),
 ];

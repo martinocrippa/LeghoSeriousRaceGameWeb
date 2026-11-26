@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { normalizeParts } from './parts.js';
 import { wheelLayout, rideHeight } from './wheels.js';
 
-export { CAR_PRESETS, CAR_DETAILS, DETAIL_SHAPE, SAMPLE_CARS } from './car-catalog.js';
+export { CAR_PRESETS, CAR_DETAILS, DETAIL_SHAPE, SAMPLE_CARS, CITY_TRACKS, specForTrack } from './car-catalog.js';
 
 const DARK = '#253445';
 const TIRE = '#26303b';
@@ -116,9 +116,10 @@ export function createCarModel(input = {}) {
     for (const block of blocks) block.dispose();
     return merged;
   }
-  for (const { x, z, r, tread, group, rim: rimColour, steer } of wheelSpots) {
+  for (const { x, z, r, tread, group, rim: rimColour, steer, knobby: axleKnobby } of wheelSpots) {
     const wheel = new THREE.Group();
-    const tire = new THREE.Mesh(new THREE.CylinderGeometry(spec.knobby ? r * 0.88 : r, spec.knobby ? r * 0.88 : r, tread, 14), wheelMat);
+    const knobby = spec.knobby || axleKnobby;
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(knobby ? r * 0.88 : r, knobby ? r * 0.88 : r, tread, 14), wheelMat);
     tire.rotation.z = Math.PI / 2;
     wheel.add(tire);
     // `hub`: the share of the wheel the rim takes (the smoked-canopy van has big red hubs inside a thin rim of tyre).
@@ -144,7 +145,7 @@ export function createCarModel(input = {}) {
       tooth.dispose();
     }
     // Last child, so the quirk generator's `children[1]` is still the hub.
-    if (spec.knobby) wheel.add(new THREE.Mesh(knobbyTread(r, tread), wheelMat));
+    if (knobby) wheel.add(new THREE.Mesh(knobbyTread(r, tread), wheelMat));
     wheel.position.set(x, r, group === 'trailer' ? z - hitchZ : z);
     wheel.userData.radius = r;
     wheel.userData.tread = tread;
@@ -155,17 +156,18 @@ export function createCarModel(input = {}) {
   }
   // Every car sits on a floor pan and a base slab as wide as the body. A motorbike must not: a 1.3 m-wide plank
   // under two in-line wheels is exactly what stops it reading as a bike.
-  const narrow = spec.detail === 'moto';
+  const narrow = spec.detail === 'moto' || spec.detail === 'rotelle';
   /**
    * Bodies that build their own hull from nose to tail. Without this they also got the generic slab underneath —
    * a full-length block of body colour — and a dinosaur ended up reading as a green wedge with a lump on it, which
    * is exactly what it looked like in the garage.
    */
-  const ownHull = ['rex', 'stego', 'rod', 'pickup', 'minitruck', 'launcher', 'airliner', 'bombolone', 'pulmino'].includes(spec.detail);
+  const ownHull = ['rex', 'stego', 'rod', 'pickup', 'minitruck', 'launcher', 'airliner', 'bombolone', 'pulmino',
+    'giallona', 'redfire', 'largetta', 'lucino', 'storm', 'trasformer'].includes(spec.detail);
   // The rod rides on a thin beam between four huge tyres: a full-width pan would run straight through them. The
   // aeroplane's fuselage is narrower than its declared width, which is there for the wings; the buggy's big rear
   // tyres stand closer in than a full pan.
-  const slim = spec.detail === 'rod' || spec.detail === 'airliner' || spec.detail === 'bombolone';
+  const slim = ['rod', 'airliner', 'bombolone', 'giallona', 'redfire', 'storm'].includes(spec.detail);
   if (!narrow) brick(0, deck, 0, w * (slim ? 0.5 : 0.89), 0.18, l * 0.97, DARK, false);
   else brick(0, deck, 0, 0.3, 0.16, l * 0.8, DARK, false);
   if (trike) {
@@ -991,6 +993,242 @@ export function createCarModel(input = {}) {
     addGeometry(unitBox, smoke, 0, hoodY + 0.14, l * 0.39, w * 0.84, 0.05, l * 0.2, 1.0, 0, 0, true);
     for (const sx of [-1, 1]) addGeometry(unitBox, smoke, sx * w * 0.42, hoodY + 0.14, l * 0.22, 0.04, 0.44, l * 0.3, 0, 0, 0, true);
     driver(l * 0.2, hoodY - 0.14);
+  } else if (spec.detail === 'giallona' || spec.detail === 'redfire') {
+    // Photos giallona and redfire: the same chassis built twice, in yellow and in red. A narrow body on a technic beam
+    // with blue pins, four enormous balloon tyres standing well clear of it on both sides, and at the back the grey
+    // technic panels the children call the engine. The yellow one has a glass cab with a black roof, white spikes
+    // and two yellow lamps on top; the red one is open, with a grey air scoop on the bonnet.
+    const yellow = spec.detail === 'giallona', main = spec.color, grey = '#5d646b', black = '#15161c';
+    brick(0, deck + 0.1, -l * 0.04, w * 0.38, 0.22, l * 0.84, black, false);         // the technic beam
+    for (const sx of [-1, 1]) for (let i = 0; i < 8; i += 1) {
+      addGeometry(unitStud, '#2f6fd6', sx * w * 0.195, deck + 0.1, -l * 0.42 + i * l * 0.1, 0.05, 0.03, 0.05, 0, 0, Math.PI / 2);
+    }
+    brick(0, hoodY - 0.14, l * 0.06, w * 0.4, 0.44, l * 0.62, main, false);           // the long body
+    brick(0, deck + 0.24, l * 0.06, w * 0.41, 0.05, l * 0.62, yellow ? black : '#d9c9a3', false);
+    brick(0, deck + 0.3, l * 0.06, w * 0.41, 0.04, l * 0.62, '#c9cdd1', false);
+    // The engine: two tall grey technic panels and a lid, with the black holes showing at the back.
+    for (const sx of [-1, 1]) brick(sx * w * 0.17, hoodY + 0.04, -l * 0.36, 0.12, 0.86, l * 0.22, grey, false);
+    brick(0, hoodY + 0.42, -l * 0.36, w * 0.4, 0.12, l * 0.22, grey, false);
+    for (const x of [-w * 0.1, 0, w * 0.1]) addGeometry(unitStud, black, x, hoodY + 0.42, -l * 0.475, 0.06, 0.04, 0.06, Math.PI / 2);
+    for (const x of [-w * 0.1, w * 0.1]) addGeometry(unitBox, yellow ? '#ff7a1a' : '#e5203a', x, hoodY - 0.06, l * 0.375, 0.14, 0.18, 0.06, 0, 0, 0, true);
+    if (yellow) {
+      brick(0, hoodY + 0.14, l * 0.27, w * 0.4, 0.12, l * 0.18, main, true);         // the low bonnet
+      brick(0, hoodY + 0.4, -l * 0.12, w * 0.4, 0.64, l * 0.14, main, false);        // the cab
+      driver(l * 0.0, hoodY + 0.08);
+      addGeometry(unitBox, '#e8f0f4', 0, hoodY + 0.42, l * 0.09, w * 0.38, 0.56, 0.08, -0.3, 0, 0, true);   // the screen
+      for (const sx of [-1, 1]) addGeometry(unitBox, '#e8f0f4', sx * w * 0.19, hoodY + 0.4, l * 0.0, 0.04, 0.5, l * 0.16, 0, 0, 0, true);
+      brick(0, hoodY + 0.76, -l * 0.03, w * 0.46, 0.07, l * 0.24, black, false);     // the black roof
+      brick(-w * 0.04, hoodY + 0.86, -l * 0.08, 0.36, 0.12, 0.2, WHITE, false);
+      const spike = new THREE.ConeGeometry(1, 1, 8);
+      for (const x of [-w * 0.1, -w * 0.04, w * 0.02]) addGeometry(spike, WHITE, x, hoodY + 1.02, -l * 0.08, 0.06, 0.22, 0.06);
+      spike.dispose();
+      for (const x of [-w * 0.16, w * 0.1]) addGeometry(unitStud, '#f5e04a', x, hoodY + 0.88, -l * 0.08, 0.1, 0.05, 0.1, 0, 0, Math.PI / 2, true);
+    } else {
+      // The air scoop, its black mouth facing forward, and the open seat between the body and the engine.
+      addGeometry(unitBox, grey, 0, hoodY + 0.2, l * 0.14, w * 0.26, 0.22, 0.56, -0.12);
+      brick(0, hoodY + 0.24, l * 0.14 + 0.29, w * 0.2, 0.12, 0.03, black, false);
+      brick(0, hoodY + 0.1, l * 0.3, w * 0.4, 0.06, l * 0.16, main, true);
+      driver(-l * 0.16, hoodY - 0.02);
+      for (const [colour, z] of [['#9ccc3a', l * 0.06], ['#d9c9a3', l * 0.18]]) {
+        for (const sx of [-1, 1]) brick(sx * w * 0.205, hoodY - 0.22, z, 0.02, 0.18, 0.28, colour, false);
+      }
+    }
+  } else if (spec.detail === 'largetta') {
+    // Photo veloce-largetta: as flat and wide as it gets. Black technic sides full of holes on a grey strip, a front
+    // wing of tan plates angled out ahead of the nose, the engine — a dark grey air scoop — on the bonnet in front of
+    // a smoked canopy, and a long rear deck in grey plates with patches of every colour. Small wheels.
+    const black = '#15161c', grey = spec.accent, tan = '#c8834a', red = spec.palette[2], yellow = spec.palette[3];
+    brick(0, deck + 0.08, -l * 0.02, w * 0.84, 0.06, l * 0.8, '#c9cdd1', false);     // the grey strip
+    for (const sx of [-1, 1]) {
+      brick(sx * w * 0.4, deck + 0.22, -l * 0.02, 0.12, 0.24, l * 0.78, black, false);   // the technic sides
+      for (let i = 0; i < 12; i += 1) addGeometry(unitStud, '#3a3d44', sx * (w * 0.4 + 0.065), deck + 0.22, -l * 0.36 + i * l * 0.062, 0.06, 0.02, 0.06, 0, 0, Math.PI / 2);
+    }
+    brick(0, deck + 0.28, -l * 0.02, w * 0.68, 0.12, l * 0.78, '#5d646b', false);    // the floor
+    brick(0, deck + 0.42, l * 0.32, w * 0.7, 0.16, l * 0.14, '#f2f0ea', true);        // the nose
+    brick(w * 0.16, deck + 0.54, l * 0.28, w * 0.2, 0.08, l * 0.08, yellow, true);
+    for (const sx of [-1, 1]) addGeometry(unitBox, red, sx * w * 0.25, deck + 0.5, l * 0.24, w * 0.16, 0.12, l * 0.08, 0.3);
+    for (const sx of [-1, 1]) addGeometry(unitBox, '#f5e04a', sx * w * 0.32, deck + 0.42, l * 0.4, 0.2, 0.12, 0.08, 0, 0, 0, true);
+    // The engine on the bonnet: a dark grey scoop with a black mouth.
+    addGeometry(unitBox, '#4a4f57', 0, deck + 0.56, l * 0.18, 0.4, 0.26, 0.42, -0.2);
+    brick(0, deck + 0.6, l * 0.18 + 0.22, 0.3, 0.12, 0.03, black, false);
+    driver(-l * 0.02, deck + 0.3);
+    // The smoked canopy: a slope up from the engine and a flat top.
+    addGeometry(unitBox, '#5d646b', 0, deck + 0.62, l * 0.07, w * 0.5, 0.05, l * 0.14, 0.45, 0, 0, true);
+    addGeometry(unitBox, '#5d646b', 0, deck + 0.8, -l * 0.06, w * 0.5, 0.05, l * 0.14, 0, 0, 0, true);
+    for (const sx of [-1, 1]) addGeometry(unitBox, '#5d646b', sx * w * 0.25, deck + 0.6, -l * 0.0, 0.04, 0.4, l * 0.22, 0, 0, 0, true);
+    // The rear deck, grey and studded, with its coloured patches and a red lip at the tail.
+    brick(0, deck + 0.46, -l * 0.27, w * 0.72, 0.24, l * 0.32, grey, true);
+    for (const [x, z, colour] of [[-w * 0.22, -l * 0.18, red], [w * 0.2, -l * 0.22, '#2fa3a8'], [-w * 0.1, -l * 0.32, yellow], [w * 0.26, -l * 0.36, '#2f9a55']]) {
+      brick(x, deck + 0.62, z, w * 0.16, 0.08, l * 0.07, colour, true);
+    }
+    brick(0, deck + 0.64, -l * 0.43, w * 0.66, 0.12, 0.14, red, false);
+    // The front wing: tan plates on a black one, tipped up, held on two red pins.
+    brick(0, deck - 0.02, l * 0.49, w * 0.7, 0.06, 0.24, black, false);
+    addGeometry(unitBox, tan, 0, deck + 0.1, l * 0.5 + 0.12, w * 0.86, 0.07, 0.48, -0.6);
+    for (const sx of [-1, 1]) addGeometry(unitStud, red, sx * w * 0.2, deck + 0.14, l * 0.46, 0.05, 0.24, 0.05);
+  } else if (spec.detail === 'rotelle') {
+    // Photo due-rotelle: a little motorbike. A brown base, blue plates with a red one in the middle, a clear slope
+    // for the windscreen, two lime green bricks behind it, blue bars across for the handlebar and a grey fork.
+    const blue = spec.color, lime = spec.accent, red = spec.palette[2], brown = spec.palette[3], grey = '#9aa3ab';
+    brick(0, deck + 0.12, -l * 0.02, 0.5, 0.1, l * 0.5, brown, false);
+    brick(0, deck + 0.22, -l * 0.02, 0.56, 0.1, l * 0.5, blue, true);
+    brick(0, deck + 0.24, l * 0.06, 0.3, 0.1, l * 0.12, red, false);
+    addGeometry(unitBox, '#e8f0f4', 0, deck + 0.42, l * 0.16, 0.5, 0.26, 0.24, 0, 0, 0, true);    // the clear slope
+    addGeometry(unitBox, '#e8f0f4', 0, deck + 0.5, l * 0.24, 0.5, 0.2, 0.3, -0.7, 0, 0, true);
+    brick(0, deck + 0.44, l * 0.02, 0.46, 0.3, 0.3, lime, true);                    // the lime bricks
+    driver(-l * 0.14, deck + 0.32);
+    brick(0, deck + 0.62, l * 0.14, w * 0.9, 0.08, 0.08, blue, false);               // the handlebar
+    for (const sx of [-1, 1]) addGeometry(unitStud, '#1f3f9a', sx * w * 0.45, deck + 0.62, l * 0.14, 0.06, 0.14, 0.06, 0, 0, Math.PI / 2);
+    for (const x of [-0.1, 0.1]) addGeometry(unitBox, grey, x, deck + 0.1, l * 0.34, 0.06, 0.5, 0.08, 0.35);   // the fork
+    brick(0, deck + 0.1, -l * 0.36, 0.3, 0.06, 0.46, grey, false);                  // the rear guard
+    brick(0, deck + 0.3, l * 0.3, 0.2, 0.14, 0.06, '#fff5bd', false);               // headlight
+    brick(0, deck + 0.18, -l * 0.42, 0.16, 0.08, 0.05, '#ff695b', false);           // tail lamp
+  } else if (spec.detail === 'lucino') {
+    // Photo lucino: the mini-mini van with the lights. A tall red box behind a clear cab whose huge screen runs down
+    // to the nose on a clear azure plate, yellow lamps above it, the whole roof covered in clear red and azure bricks
+    // — the lights — ending in a white curve, and orange lamps stacked on a green panel at the back.
+    const red = spec.color, glass = '#e8f0f4', azure = '#7fd6e0', green = '#2f9a55';
+    brick(0, deck + 0.06, l * 0.2, w * 0.8, 0.12, l * 0.46, '#f5c518', false);       // the base strip
+    brick(0, deck + 0.06, -l * 0.24, w * 0.8, 0.12, l * 0.42, '#9aa3ab', false);
+    for (const [z, colour] of [[l * 0.12, '#ff7a1a'], [-l * 0.14, '#e5203a']]) {
+      for (const sx of [-1, 1]) addGeometry(unitBox, colour, sx * w * 0.405, deck + 0.04, z, 0.02, 0.08, l * 0.2, 0, 0, 0, true);
+    }
+    addGeometry(unitBox, azure, 0, deck + 0.17, l * 0.3, w * 0.8, 0.08, l * 0.24, 0, 0, 0, true);
+    for (const sx of [-1, 1]) brick(sx * w * 0.28, deck + 0.1, l * 0.455, 0.2, 0.12, 0.06, '#fff5bd', false);
+    driver(l * 0.28, deck + 0.16);
+    addGeometry(unitBox, glass, 0, deck + 0.56, l * 0.26, w * 0.78, 0.6, l * 0.12, 0, 0, 0, true);   // the clear cab
+    addGeometry(unitBox, glass, 0, deck + 0.42, l * 0.37, w * 0.78, 0.05, l * 0.2, 0.75, 0, 0, true); // the huge screen
+    for (const sx of [-1, 1]) addGeometry(unitBox, glass, sx * w * 0.39, deck + 0.38, l * 0.36, 0.04, 0.34, l * 0.12, 0, 0, 0, true);
+    addGeometry(unitBox, '#f5e04a', 0, deck + 0.92, l * 0.26, w * 0.4, 0.12, l * 0.1, 0, 0, 0, true);
+    for (const x of [-w * 0.1, w * 0.1]) addGeometry(unitStud, '#f5e04a', x, deck + 1.02, l * 0.26, 0.08, 0.08, 0.08, 0, 0, 0, true);
+    brick(0, deck + 0.62, -l * 0.14, w * 0.8, 0.98, l * 0.58, red, false);           // the red box
+    // The lights on the roof: clear red and azure bricks in two rows, studs and all.
+    for (let i = 0; i < 4; i += 1) for (const sx of [-1, 1]) {
+      const colour = (i + (sx > 0 ? 1 : 0)) % 2 ? azure : '#ff3b3b';
+      addGeometry(unitBox, colour, sx * w * 0.2, deck + 1.18, l * 0.08 - i * l * 0.12, w * 0.36, 0.14, l * 0.11, 0, 0, 0, true);
+      for (const dx of [-0.08, 0.08]) addGeometry(unitStud, colour, sx * w * 0.2 + dx, deck + 1.28, l * 0.08 - i * l * 0.12, 0.07, 0.06, 0.07, 0, 0, 0, true);
+    }
+    addGeometry(unitBox, WHITE, 0, deck + 1.18, -l * 0.39, w * 0.7, 0.14, l * 0.1, 0.35);   // the white curve
+    brick(0, deck + 0.62, -l * 0.44, w * 0.8, 0.98, 0.06, green, false);             // the green panel at the back
+    for (let i = 0; i < 3; i += 1) addGeometry(unitStud, '#ff9a1a', w * 0.3, deck + 0.34 + i * 0.26, -l * 0.47, 0.1, 0.08, 0.1, Math.PI / 2, 0, 0, true);
+  } else if (spec.detail === 'storm') {
+    // Photos desert-storm: a Dakar raider. Knobbly wheels with yellow hubs in front, two huge smooth ones behind, an
+    // azure nose with a red ruby on a post and a chain running from it down the side, a big smoked windscreen over
+    // the driver, light grey side intakes with their grille over black fenders, and a long grey studded roof over a
+    // tail striped red, teal and yellow.
+    const azure = spec.color, grey = spec.accent, orange = spec.palette[2], brown = spec.palette[3], black = '#15161c';
+    brick(0, deck + 0.12, -l * 0.02, w * 0.66, 0.22, l * 0.86, '#3a3d44', false);    // the chassis
+    brick(0, hoodY - 0.06, l * 0.32, w * 0.62, 0.28, l * 0.26, azure, true);          // the nose
+    brick(0, hoodY + 0.12, l * 0.4, w * 0.3, 0.08, l * 0.12, black, true);
+    for (const sx of [-1, 1]) addGeometry(unitBox, '#e8f0f4', sx * w * 0.28, hoodY - 0.02, l * 0.46, 0.16, 0.16, 0.1, 0, 0, 0, true);
+    // The ruby on its black post, and the chain from it down to the side intake.
+    brick(w * 0.16, hoodY + 0.2, l * 0.36, 0.08, 0.2, 0.08, black, false);
+    const gem = new THREE.OctahedronGeometry(1, 0);
+    addGeometry(gem, '#e0142a', w * 0.16, hoodY + 0.4, l * 0.36, 0.13, 0.16, 0.13, 0, 0.4, 0, true);
+    gem.dispose();
+    const link = new THREE.TorusGeometry(1, 0.28, 4, 8);
+    for (let i = 0; i < 7; i += 1) {
+      const t = i / 6;
+      addGeometry(link, '#8e949c', w * (0.16 + t * 0.2), hoodY + 0.34 - t * 0.36 - Math.sin(t * Math.PI) * 0.06, l * (0.34 - t * 0.24), 0.045, 0.045, 0.045, 0, i % 2 ? Math.PI / 2 : 0, 0);
+    }
+    link.dispose();
+    for (const sx of [-1, 1]) {
+      brick(sx * w * 0.33, hoodY - 0.08, l * 0.24, 0.05, 0.26, l * 0.12, brown, false);
+      brick(sx * w * 0.34, hoodY - 0.06, l * 0.06, 0.06, 0.28, l * 0.22, '#c9cdd1', false);   // the intake
+      for (let i = 0; i < 3; i += 1) brick(sx * w * 0.37, hoodY - 0.12 + i * 0.07, l * 0.06, 0.02, 0.025, l * 0.12, '#5d646b', false);
+      addGeometry(unitBox, black, sx * w * 0.34, deck + 0.3, l * 0.06, 0.1, 0.1, l * 0.28, 0, 0, 0);    // the fender
+    }
+    driver(l * 0.04, hoodY - 0.14);
+    addGeometry(unitBox, '#5d646b', 0, hoodY + 0.24, l * 0.14, w * 0.64, 0.05, l * 0.2, 0.7, 0, 0, true);   // the windscreen
+    for (const sx of [-1, 1]) addGeometry(unitBox, '#5d646b', sx * w * 0.32, hoodY + 0.12, l * 0.06, 0.04, 0.34, l * 0.16, 0, 0, 0, true);
+    // The tail: three bands of colour under the long studded roof.
+    for (const [z, colour] of [[-l * 0.42, '#d8262c'], [-l * 0.3, '#2fa3a8'], [-l * 0.18, '#f5c518'], [-l * 0.08, grey]]) {
+      brick(0, hoodY + 0.06, z, w * 0.68, 0.52, l * 0.12, colour, false);
+    }
+    brick(0, hoodY + 0.38, -l * 0.2, w * 0.7, 0.12, l * 0.5, grey, true);              // the roof
+    brick(0, hoodY + 0.39, -l * 0.04, w * 0.7, 0.13, 0.16, orange, true);
+  } else if (spec.detail === 'trasformer') {
+    // Photos trasformer*: a six-wheeled van that, when it cannot climb a mountain, drives into a red monster base.
+    // The base is a red tub flaring out at both ends, a dome over the middle of each side, rainbow plates underneath,
+    // four tall wheels close together, and at the back the engine — grey grille, white bricks, two spare tyres on
+    // end — under a black cylinder with the fan that pushes. `form: 'van'` is the van alone (the city tracks, see
+    // specForTrack in car-catalog.js); otherwise the same van rides in the tub with its little wheels showing.
+    const red = spec.color, yellow = '#e0b03a', grey = '#9aa3ab', black = '#15161c', glass = '#e8f0f4';
+    const van = (y0, zc, s, ownWheels) => {
+      brick(0, y0 + 0.08 * s, zc, 1.2 * s, 0.16 * s, 2.5 * s, black, false);           // the chassis
+      brick(0, y0 + 0.3 * s, zc + 0.85 * s, 1.25 * s, 0.3 * s, 0.7 * s, red, true);    // the red front
+      brick(0, y0 + 0.42 * s, zc + 1.16 * s, 0.8 * s, 0.32 * s, 0.14 * s, black, false);
+      for (const sx of [-1, 1]) {
+        addGeometry(unitStud, '#ff3b3b', sx * 0.5 * s, y0 + 0.32 * s, zc + 1.24 * s, 0.1 * s, 0.06 * s, 0.1 * s, Math.PI / 2, 0, 0, true);
+        addGeometry(unitStud, '#f5e04a', sx * 0.3 * s, y0 + 0.52 * s, zc + 1.0 * s, 0.11 * s, 0.07 * s, 0.11 * s, 0, 0, 0, true);
+      }
+      addGeometry(unitBox, glass, 0, y0 + 0.66 * s, zc + 0.5 * s, 1.1 * s, 0.05 * s, 0.6 * s, 0.7, 0, 0, true);   // the screen
+      for (const sx of [-1, 1]) addGeometry(unitBox, glass, sx * 0.56 * s, y0 + 0.6 * s, zc + 0.4 * s, 0.04 * s, 0.5 * s, 0.4 * s, 0, 0, 0, true);
+      driver(zc + 0.3 * s, y0 + 0.24 * s);
+      brick(0, y0 + 0.58 * s, zc - 0.4 * s, 1.25 * s, 0.8 * s, 1.4 * s, yellow, false); // the yellow box
+      brick(0, y0 + 0.24 * s, zc - 0.85 * s, 1.27 * s, 0.22 * s, 0.6 * s, WHITE, false);
+      brick(0, y0 + 1.03 * s, zc - 0.3 * s, 1.25 * s, 0.1 * s, 1.6 * s, yellow, true);
+      addGeometry(unitBox, '#5fd0f0', 0, y0 + 1.11 * s, zc - 0.1 * s, 0.8 * s, 0.05 * s, 0.7 * s, 0, 0, 0, true);   // the drone's pad
+      // The crane arm along the roof, its black handle hanging over the screen.
+      brick(-0.42 * s, y0 + 1.2 * s, zc + 0.3 * s, 0.1 * s, 0.1 * s, 1.0 * s, black, false);
+      addGeometry(unitStud, black, -0.42 * s, y0 + 1.06 * s, zc + 0.82 * s, 0.05 * s, 0.32 * s, 0.05 * s);
+      if (!ownWheels) for (const z of [0.78, 0, -0.78]) for (const sx of [-1, 1]) {
+        addGeometry(unitStud, TIRE, sx * 0.56 * s, y0 + 0.02 * s, zc + z * s, 0.26 * s, 0.18 * s, 0.26 * s, 0, 0, Math.PI / 2);
+        addGeometry(unitStud, z ? '#f5c518' : '#ff6a3a', sx * 0.66 * s, y0 + 0.02 * s, zc + z * s, 0.14 * s, 0.03, 0.14 * s, 0, 0, Math.PI / 2);
+      }
+      return { y: y0 + 1.2 * s, z: zc - 0.1 * s, s };
+    };
+    let pad;
+    if (spec.form === 'van') pad = van(deck - 0.1, 0, 1, true);
+    else {
+      brick(0, deck - 0.02, 0, w * 0.6, 0.16, l * 0.7, black, false);                  // the technic frame
+      for (const [i, colour] of ['#f2f0ea', '#9ccc3a', '#e5203a', '#1f5fd0', '#6b3a22', '#f5c518'].entries()) {
+        brick(0, deck - 0.16 - i * 0.07, l * 0.06, w * 0.36, 0.065, l * 0.36, colour, false);   // the rainbow plates
+      }
+      brick(0, deck + 0.3, 0, w * 0.88, 0.46, l * 0.62, red, false);                    // the tub
+      for (const sz of [-1, 1]) addGeometry(unitBox, red, 0, deck + 0.3, sz * l * 0.34, w * 0.88, 0.48, 0.32, sz * -0.45);
+      for (const sx of [-1, 1]) addGeometry(unitStud, red, sx * w * 0.44, deck + 0.28, 0, 0.42, 0.06, 0.42, 0, 0, Math.PI / 2);   // the domes
+      const top = deck + 0.58;
+      brick(0, top - 0.02, 0, w * 0.9, 0.08, l * 0.84, red, true);
+      pad = van(top, l * 0.07, 0.74, false);
+      // The engine at the back: grey grille with its two round eyes, white bricks, two spare tyres standing up.
+      brick(0, top + 0.3, -l * 0.36, w * 0.6, 0.52, l * 0.16, grey, false);
+      for (let i = 0; i < 4; i += 1) brick(0, top + 0.12 + i * 0.11, -l * 0.445, w * 0.4, 0.04, 0.03, '#6b7078', false);
+      for (const sx of [-1, 1]) addGeometry(unitStud, '#c9cdd1', sx * w * 0.24, top + 0.3, -l * 0.445, 0.1, 0.04, 0.1, Math.PI / 2);
+      brick(0, top + 0.68, -l * 0.36, w * 0.56, 0.26, l * 0.14, WHITE, true);
+      for (const sx of [-1, 1]) {
+        addGeometry(unitStud, TIRE, sx * w * 0.2, top + 1.06, -l * 0.42, 0.34, 0.16, 0.34, 0, 0, Math.PI / 2);
+        addGeometry(unitStud, '#d8262c', sx * w * 0.2, top + 1.06, -l * 0.42, 0.14, 0.17, 0.14, 0, 0, Math.PI / 2);
+      }
+      // The fan housing: a black cylinder lying along the car, open at the back, blades inside.
+      addGeometry(unitStud, '#2b2f36', 0, top + 1.34, -l * 0.36, 0.3, 0.56, 0.3, Math.PI / 2);
+      for (const rz of [0, Math.PI / 3, -Math.PI / 3]) addGeometry(unitBox, '#9aa3ab', 0, top + 1.34, -l * 0.36 - 0.29, 0.5, 0.06, 0.02, 0, 0, rz);
+      const flame = new THREE.ConeGeometry(1, 1, 6);
+      addGeometry(flame, '#ff9a1a', w * 0.36, top + 0.36, l * 0.4, 0.1, 0.5, 0.1, 0, 0, 0, true);   // the flame
+      flame.dispose();
+    }
+    // The drone: an azure body with two rotors, parked on its pad. A mesh of its own: the renderer lifts it off the
+    // roof once the race is on and it follows the van (`userData.drone`); the rotors are spinners.
+    const drone = new THREE.Group();
+    drone.position.set(0, pad.y + 0.06, pad.z);
+    drone.userData.rest = drone.position.clone();
+    const shell = unitBox.clone().scale(0.44 * pad.s + 0.1, 0.12, 0.3);
+    const droneBody = new THREE.Mesh(shell, material('#5fd0f0', true)[1]);
+    drone.add(droneBody);
+    for (const sx of [-1, 1]) {
+      const arm = new THREE.Mesh(unitBox.clone().scale(0.22, 0.05, 0.06), material(DARK)[1]);
+      arm.position.set(sx * 0.3, 0.03, 0);
+      drone.add(arm);
+      const rotor = new THREE.Group();
+      rotor.position.set(sx * 0.42, 0.09, 0);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 4, 14).rotateX(Math.PI / 2), material(DARK)[1]);
+      const blade = new THREE.Mesh(unitBox.clone().scale(0.3, 0.02, 0.05), material('#f2f0ea')[1]);
+      rotor.add(ring, blade);
+      drone.add(rotor);
+      spinners.push(rotor);
+    }
+    body.add(drone);
+    car.userData.drone = drone;
   } else if (spec.detail === 'van') {
     // A delivery van: one tall box from nose to tail, sliding-door panel, wide flat sides and twin rear doors.
     // No existing shape makes one — `truck` gives a cab-and-bed pickup — which is why it needed its own body.
@@ -1206,15 +1444,20 @@ export function createCarModel(input = {}) {
       odd.children[1].material = new THREE.MeshStandardMaterial({ color: quirk(2), roughness: 0.45 });
     }
   }
-  // Friendly headlights, dark grille, and tail lamps make the direction obvious.
-  for (const x of [-w * 0.29, w * 0.29]) {
+  // Friendly headlights, dark grille, and tail lamps make the direction obvious. The fifth batch draws its own lamps
+  // where the photos have them: on bodies narrower than the declared width (tyres standing out on both sides, a
+  // motorbike) the generic bumper hung in mid-air ahead of the nose.
+  const ownLamps = ['giallona', 'redfire', 'largetta', 'rotelle', 'lucino', 'storm', 'trasformer'].includes(spec.detail);
+  if (!ownLamps) for (const x of [-w * 0.29, w * 0.29]) {
     brick(x, baseY + 0.09, l * 0.455, 0.23, 0.16, 0.07, '#fff5bd', false);
     brick(x, baseY + 0.08, -l * 0.46, 0.19, 0.12, 0.065, '#ff695b', false);
   }
   // An inner pair for the cars whose description counts four lamps on the nose.
   if ((Number(spec.lights) || 2) >= 4) for (const x of [-w * 0.12, w * 0.12]) brick(x, baseY + 0.09, l * 0.455, 0.19, 0.14, 0.07, '#fff5bd', false);
-  brick(0, baseY - 0.08, l * 0.48, w * 0.84, 0.1, 0.12, WHITE, false);
-  brick(0, baseY + 0.05, l * 0.461, w * 0.23, 0.1, 0.06, DARK, false);
+  if (!ownLamps) {
+    brick(0, baseY - 0.08, l * 0.48, w * 0.84, 0.1, 0.12, WHITE, false);
+    brick(0, baseY + 0.05, l * 0.461, w * 0.23, 0.1, 0.06, DARK, false);
+  }
 
   for (const [key, parts] of batches) {
     const geometry = mergeGeometries(parts, false);

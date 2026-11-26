@@ -242,6 +242,69 @@
     "vertices": 2928,
     "meshes": 27
   },
+  "sample-giallona": {
+    "size": [
+      2.62,
+      2.176,
+      3.388
+    ],
+    "vertices": 6681,
+    "meshes": 27
+  },
+  "sample-redfire": {
+    "size": [
+      2.62,
+      1.591,
+      3.388
+    ],
+    "vertices": 6320,
+    "meshes": 26
+  },
+  "sample-largetta": {
+    "size": [
+      2.628,
+      1.276,
+      4.672
+    ],
+    "vertices": 5136,
+    "meshes": 28
+  },
+  "sample-rotelle": {
+    "size": [
+      1.31,
+      1.297,
+      2.328
+    ],
+    "vertices": 1304,
+    "meshes": 17
+  },
+  "sample-lucino": {
+    "size": [
+      1.68,
+      1.707,
+      2.523
+    ],
+    "vertices": 5288,
+    "meshes": 32
+  },
+  "sample-storm": {
+    "size": [
+      2.516,
+      1.546,
+      3.492
+    ],
+    "vertices": 4779,
+    "meshes": 33
+  },
+  "sample-trasformer": {
+    "size": [
+      2.204,
+      3.157,
+      3.598
+    ],
+    "vertices": 7009,
+    "meshes": 42
+  },
   "cometa": {
     "size": [
       2.08,

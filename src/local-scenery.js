@@ -312,7 +312,7 @@ export function createLocalScenery(track) {
   };
   // Animated scenery: modules register callbacks; the renderer calls scene.userData.animate every frame.
   const animators=[];
-  scene.userData.animate=(clock,dt,racers,currentTrack)=>{for(const fn of animators)fn(clock,dt,racers||[],currentTrack||track);};
+  scene.userData.animate=(clock,dt,racers,currentTrack,race)=>{for(const fn of animators)fn(clock,dt,racers||[],currentTrack||track,race||null);};
   const kit={mat,mesh,box,cyl,cone,roofTop,windows,sign,tree,lamp,cypress,legs,cream,roof,glass,green,stone,lampGlow,wood,darkWood,snow,
     builders,placeLandmark,inside,track,layout,groundAt:(x,z)=>track.groundHeight?.(x,z)||0,
     dynamic:(object)=>{object.traverse(m=>{if(m.isMesh)m.userData.dynamic=true;});return object;},

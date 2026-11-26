@@ -5,7 +5,7 @@ for(const [id,name,landmark] of [['brugherio','Brugherio in Festa','sanbartolome
  test(`${id} has its own scenery and supports racing and returning to the track picker`,async({page})=>{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await openScreen(page,'track');
-  await expect(page.locator('[data-track]')).toHaveCount(20);
+  await expect(page.locator('[data-track]')).toHaveCount(22);
   await page.locator(`[data-track="${id}"]`).click();
   await expect(page.locator('#track-title')).toHaveText(name);
   await page.locator('#start-race').click();
@@ -80,7 +80,7 @@ for(const [id,name,landmark] of [['brugherio','Brugherio in Festa','sanbartolome
   if(id==='magra'){
     for(const name of ['magra-mare','magra-fiume','magra-gallerie'])
       expect(await page.evaluate(n=>!!window.__BRICK_RACERS__.renderer.world.getObjectByName(n),name)).toBe(true);
-    for(const [at,shot] of [[110,'spiaggia'],[390,'cave'],[650,'luni'],[900,'monastero']]){
+    for(const [at,shot] of [[110,'spiaggia'],[390,'cave'],[650,'luni'],[900,'monastero'],['luna','Sulla Luna','razzo'],['arcobaleno','Il Pianeta Arcobaleno','mostro']]){
       await page.evaluate(d=>{const {race,renderer}=window.__BRICK_RACERS__;renderer.clock=9;race.racers[0].progress=d;race.racers[0].lane=0;renderer.cameraInitialized=[false,false];},at);
       await page.waitForTimeout(220);
       await page.screenshot({path:`artifacts/track-magra-${shot}.png`});

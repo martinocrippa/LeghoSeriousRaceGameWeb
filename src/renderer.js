@@ -392,6 +392,18 @@ export class GameRenderer {
       }
       for (const wheel of model.car.userData.wheels || []) wheel.rotation.x += (racer.speed || 0) * step * 1.9;
       for (const spinner of model.car.userData.spinners || []) spinner.rotation.y += step * (5 + (racer.speed || 0) * 0.6);
+      // The Trasformer's drone: parked on its pad on the grid, it lifts off once the car is moving and follows it,
+      // a little above and behind, bobbing and banking with the steering. Graphics only.
+      const drone = model.car.userData.drone;
+      if (drone) {
+        const goal = (racer.speed || 0) > 3 ? 1 : 0;
+        model.droneLift = THREE.MathUtils.lerp(model.droneLift || 0, goal, 1 - Math.exp(-step / 0.9));
+        const lift = model.droneLift, rest = drone.userData.rest;
+        // Behind the tail rather than straight up: overhead it hid under the player's marker arrow.
+        drone.position.set(rest.x, rest.y + lift * 1.1 + Math.sin(this.clock * 2.6) * 0.08 * lift, rest.z - lift * 2.2);
+        drone.rotation.z = THREE.MathUtils.lerp(drone.rotation.z, -steering * 0.35 * lift, 1 - Math.exp(-step / 0.2));
+        drone.rotation.x = -0.12 * lift;
+      }
       model.shield.visible = racer.shield > 0;
       model.shield.rotation.y += step * 0.8;
       model.propeller.visible = racer.propeller > 0;
@@ -522,13 +534,14 @@ export class GameRenderer {
       this.skids.dirty = false;
     }
     this.updateCritters(race.time, race);
+    this.updateHazards(race.time);
     if (this.rainbowMaterial) this.rainbowMaterial.color.setHSL((this.clock * 1.4) % 1, 1, 0.5);
     this.updateProjectiles(race);
     this.updateEffects(step);
     this.animateSky(step);
     this.updateWeather(step, race);
     this.updateAtmosphere(step, race);
-    this.localScenery?.userData.animate?.(this.clock, step, race.racers, this.track);
+    this.localScenery?.userData.animate?.(this.clock, step, race.racers, this.track, race);
     // Three, two, one, go: one more lamp lights on every second of the countdown, and at zero they all go green.
     // `lit` is -1 while they are green, so the state only has to be written when it actually changes.
     const lit = race.countdown > 0 ? Math.min(3, Math.max(0, 3 - Math.floor(race.countdown))) : -1;
