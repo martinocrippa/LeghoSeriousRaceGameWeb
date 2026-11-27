@@ -1,11 +1,15 @@
 /**
- * The Moon (photos luna*.jpg): grey plates, craters, rocks and little rocks, the rocket on its pad, the moon base,
- * a radar dish. In the sky: the Earth (theme.stars.earth, drawn with the star dome), the Moon's own red satellite
- * — the red brick figure of the photo — going slowly round, and every so often a comet.
+ * The Moon (photos luna*.jpg): grey plates, craters, rocks and little rocks, the giant rocket on its pad, the moon
+ * base, a radar dish. In the sky: the Earth (theme.stars.earth, drawn with the star dome), the Moon's own red
+ * satellite — the red brick figure of the photo — going slowly round, and every so often a comet.
  *
- * The rocket does not always leave. `rocketPlan(seed)` decides from the race seed whether it launches in this race
- * and when: about one race in two, once, between 25 and 75 seconds in. It lights up, smoke rolls out over the road
- * like a fog bank, and it climbs out of sight. Graphics only: the same race always shows the same launch.
+ * The rocket is the one of the plate made giant (ROCKET_SCALE, nearly fifty metres) and stands just off the verge.
+ * It does not always leave: `rocketPlan(seed)` decides from the race seed whether it launches in this race, on which
+ * lap, and how far before it the first pilot must be when it lights — about two races in three, once. Then it
+ * shudders, fire rolls out of the pad and across the road, a cloud of smoke and moon dust follows it over the road
+ * and the ground shakes (kit.quake) while it climbs out of sight. Graphics only, nothing on the road is solid: the
+ * same race always shows the same launch. The falling asteroids are gameplay, not scenery (meteors.js, race.js and
+ * render/meteors.js).
  */
 import * as THREE from 'three';
 import { seeded } from '../random.js';
@@ -13,16 +17,80 @@ import { seeded } from '../random.js';
 export const streetHouses = 0;
 export const RESERVED = { razzo: 30, torre: 26, cratere: 44, rocce: 30, parabola: 24 };
 
-/** Whether and when the rocket leaves in the race started from `seed`: null, or `{ at }` in seconds of race time. */
+/** How often the rocket leaves: about two races in three. */
+export const ROCKET_CHANCE = 0.65;
+
+/**
+ * Whether and when the rocket leaves in the race started from `seed`: null, or `{ lap, lead }` — it lights when the
+ * first pilot on that lap is `lead` metres (70–110) before it, so that whoever is driving gets there as it lifts off,
+ * through the fire and the cloud.
+ */
 export function rocketPlan(seed) {
   const random = seeded(((Number(seed) >>> 0) ^ 0x2f6b1d3a) >>> 0);
   // The LCG's first draws barely move between neighbouring seeds (cup.js does the same).
   random(); random();
-  if (random() < 0.5) return null;
-  return { at: 25 + random() * 50 };
+  if (random() < 1 - ROCKET_CHANCE) return null;
+  return { lap: random() < 0.35 ? 1 : 2, lead: 70 + random() * 40 };
 }
 
 const GREY = 0x9aa0a8, DARK = 0x5d636c, LIGHT = 0xc4c8ce, RED = 0xd8262c;
+/** The giant rocket: this many times the size of the one on the children's plate. */
+const ROCKET_SCALE = 2.8;
+const FIRE_PUFFS = 22, DUST_PUFFS = 34;
+/** The fire spills for FIRE_SPILL seconds after ignition; each puff of it burns for FIRE_LIFE. */
+const FIRE_SPILL = 4, FIRE_LIFE = 2.6;
+const FIRE_HOT = new THREE.Color(0xffe27a), FIRE_MID = new THREE.Color(0xff7a1a), FIRE_COOL = new THREE.Color(0xa83a1a);
+const _c = new THREE.Color();
+const PUFF_LIFE = 15;
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+
+/**
+ * Lays out the `count` puffs of one cloud mesh `since` seconds after ignition: puff i is born at `delay + i·every` s,
+ * rolls out in a fan (mostly towards the road, local +z, some along it) up to `reach` metres, grows to about `size`
+ * metres across and, after PUFF_LIFE seconds, shrinks away. Fixed numbers only: the same launch looks the same.
+ */
+/**
+ * The fire of the launch: puff i leaves the pad at i·FIRE_SPILL/FIRE_PUFFS s, shoots out in a fan towards the road
+ * (local +z) and across it, 24–40 m, and burns yellow, orange, dark red, shrinking away by FIRE_LIFE.
+ */
+function poseFire(fire, since) {
+  for (let i = 0; i < FIRE_PUFFS; i += 1) {
+    const age = since - i * (FIRE_SPILL / FIRE_PUFFS);
+    if (age <= 0 || age > FIRE_LIFE) { fire.setMatrixAt(i, _m.makeScale(0, 0, 0)); continue; }
+    const k = age / FIRE_LIFE;
+    const angle = (((i * 0.618034) % 1) * 2 - 1) * 1.2;      // up to ~70° either side of the road direction
+    const out = (24 + ((i * 0.381966) % 1) * 16) * (1 - Math.exp(-age / 0.7));
+    const radius = (1.6 + Math.min(1, age * 2) * 1.8) * (k > 0.6 ? (1 - k) / 0.4 : 1);
+    _p.set(Math.sin(angle) * out, radius * 0.5 + 0.3, Math.cos(angle) * out);
+    _q.setFromAxisAngle(Y_AXIS, i + age);
+    _s.set(radius * 1.3, radius * 0.75, radius * 1.3);
+    fire.setMatrixAt(i, _m.compose(_p, _q, _s));
+    fire.setColorAt(i, k < 0.35 ? _c.lerpColors(FIRE_HOT, FIRE_MID, k / 0.35) : _c.lerpColors(FIRE_MID, FIRE_COOL, (k - 0.35) / 0.65));
+  }
+  fire.instanceMatrix.needsUpdate = true;
+  fire.instanceColor.needsUpdate = true;
+}
+
+function poseCloud(cloud, count, since, delay, every, reach, size) {
+  for (let i = 0; i < count; i += 1) {
+    const age = since - delay - i * every;
+    if (age <= 0 || age > PUFF_LIFE + 4) { cloud.setMatrixAt(i, _m.makeScale(0, 0, 0)); continue; }
+    const fan = ((i * 0.618034) % 1) * 2 - 1;                // -1…1, spread evenly
+    const angle = fan * 1.75;                                  // up to 100° either side of the road direction
+    const far = reach * (0.55 + ((i * 0.381966) % 1) * 0.45);
+    const out = far * (1 - Math.exp(-age / 2.2));
+    const grow = size * (0.9 + (1 - Math.exp(-age / 2.5)) * (1.6 + (i % 3) * 0.3));
+    const fade = age > PUFF_LIFE ? Math.max(0, 1 - (age - PUFF_LIFE) / 4) : 1;
+    const radius = grow * fade;
+    _p.set(Math.sin(angle) * out, radius * 0.55 + Math.min(age, 5) * 0.12, Math.cos(angle) * out);
+    _q.setFromAxisAngle(Y_AXIS, age * 0.2 + i);
+    _s.set(radius * 1.25, radius * 0.8, radius * 1.25);
+    _m.compose(_p, _q, _s);
+    cloud.setMatrixAt(i, _m);
+  }
+  cloud.instanceMatrix.needsUpdate = true;
+}
 const craterCache = new WeakMap();
 
 /** Craters scattered on the plain, well away from the road and the landmarks. Same every time (seeded). */
@@ -76,46 +144,78 @@ export function build(kit, scene, track, layout) {
   };
 
   let rocket = null;
-  const rocketParts = { flame: null, puffs: [] };
+  const launch = { flames: [], fire: null, dust: null, distance: 0, x: 0, z: 0 };
 
   const builders = {
-    // The rocket of the photo: grey body, a clear-yellow band, a grey nose with a blue light, four fins, standing on
-    // an orange flame over a white pad — here the flame waits until it lights for real.
-    razzo(g) {
-      box(g, 16, 1.2, 16, DARK, 0, 0.6, -6);
-      box(g, 12, 0.8, 12, LIGHT, 0, 1.6, -6);
-      // The gantry beside it.
-      for (const [x, z] of [[-8, -10], [-8, -2]]) box(g, 1, 22, 1, DARK, x, 11, z);
-      for (let y = 4; y < 22; y += 4.5) box(g, 1, 0.5, 9, RED, -8, y, -6);
+    // The rocket of the photo — grey body, a clear-yellow band, a grey nose with a blue light, four fins — made
+    // giant: ROCKET_SCALE times the old one, nearly fifty metres tall, standing a few metres off the verge so that
+    // driving past it fills the side of the screen. The rocket and its gantry are built at the old size inside a
+    // scaled group; the fire and the smoke of the launch are in plain metres, because they must reach the road.
+    razzo(g, item) {
+      launch.distance = item.distance;
+      launch.x = g.position.x; launch.z = g.position.z;
+      const site = new THREE.Group();
+      site.scale.setScalar(ROCKET_SCALE);
+      g.add(site);
+      box(site, 10, 0.5, 10, DARK, 0, 0.25, 0);
+      box(site, 7.5, 0.5, 7.5, LIGHT, 0, 0.75, 0);
+      // Black and yellow hazard blocks along the edge of the pad that faces the road.
+      for (let i = 0; i < 8; i += 1) box(site, 0.9, 0.3, 0.9, i % 2 ? 0x15161c : 0xf5c518, -3.3 + i * 0.95, 1.1, 3.3);
+      // The gantry beside it, red rungs and two arms reaching for the rocket.
+      for (const z of [-1.6, 1.6]) box(site, 0.7, 20, 0.7, DARK, -4.6, 10, z);
+      for (let y = 3; y < 20; y += 3.4) box(site, 0.6, 0.4, 3.9, RED, -4.6, y, 0);
+      for (const y of [8, 14]) box(site, 2.2, 0.35, 0.6, GREY, -3.4, y, 0);
       rocket = new THREE.Group();
-      rocket.position.set(0, 2, -6);
-      g.add(rocket);
-      cyl(rocket, 2.2, 11, GREY, 0, 6.5, 0, 14);
-      const band = cyl(rocket, 2.3, 2.6, 0xf5d84a, 0, 9, 0, 14);
+      rocket.position.set(0, 1, 0);
+      site.add(rocket);
+      cyl(rocket, 2.2, 11, GREY, 0, 6.5, 0, 16);
+      const band = cyl(rocket, 2.3, 2.6, 0xf5d84a, 0, 9, 0, 16);
       band.material = new THREE.MeshStandardMaterial({ color: 0xf5d84a, transparent: true, opacity: 0.8, roughness: 0.2 });
-      cone(rocket, 2.2, 4.4, GREY, 0, 14.2, 0, 14);
+      cyl(rocket, 2.25, 0.6, RED, 0, 3.2, 0, 16);
+      cone(rocket, 2.2, 4.4, GREY, 0, 14.2, 0, 16);
       mesh(rocket, new THREE.SphereGeometry(0.6, 8, 6), 0x3ec1e6, 0, 16.6, 0).material = new THREE.MeshStandardMaterial({ color: 0x3ec1e6, emissive: 0x3ec1e6, emissiveIntensity: 1.2 });
+      // Two round windows facing the road, lit from inside.
+      const glass = new THREE.MeshStandardMaterial({ color: 0x9fe6ff, emissive: 0x3ec1e6, emissiveIntensity: 0.6 });
+      for (const y of [6, 11.6]) {
+        const porthole = mesh(rocket, new THREE.CylinderGeometry(0.55, 0.55, 0.2, 12), 0x3ec1e6, 0, y, 2.2);
+        porthole.rotation.x = Math.PI / 2;
+        porthole.material = glass;
+      }
       for (let i = 0; i < 4; i += 1) {
-        const fin = box(rocket, 0.4, 4, 2.6, GREY, Math.cos(i * Math.PI / 2) * 2.6, 2.6, Math.sin(i * Math.PI / 2) * 2.6);
-        fin.rotation.y = -i * Math.PI / 2 + Math.PI / 2;
+        const a = i * Math.PI / 2 + Math.PI / 4;
+        const fin = box(rocket, 0.4, 4, 2.6, i % 2 ? RED : GREY, Math.cos(a) * 2.6, 2.6, Math.sin(a) * 2.6);
+        fin.rotation.y = -a + Math.PI / 2;
       }
       cyl(rocket, 1.6, 1, DARK, 0, 0.5, 0, 12);
-      const flame = mesh(rocket, new THREE.ConeGeometry(1.8, 6, 10), 0xff8a1e, 0, -3, 0);
-      flame.rotation.x = Math.PI;
-      flame.material = new THREE.MeshStandardMaterial({ color: 0xffa21e, emissive: 0xff6a00, emissiveIntensity: 1.6, transparent: true, opacity: 0.85 });
-      flame.visible = false;
-      rocketParts.flame = flame;
-      // The smoke, hidden on the pad until the launch. Each puff has its own material so it can fade on its own.
-      for (let i = 0; i < 16; i += 1) {
-        const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xe6e8ec, roughness: 1, transparent: true, opacity: 0, depthWrite: false }));
-        puff.position.set(0, 2, -6);
-        puff.visible = false;
-        puff.castShadow = false;
-        g.add(puff);
-        rocketParts.puffs.push(puff);
+      // The flame under the nozzle: an orange cone round a yellow-white core, pointing down, hidden until it lights.
+      for (const [color, radius, length] of [[0xff7a1a, 1.9, 7], [0xffe27a, 1, 5]]) {
+        const geometry = new THREE.ConeGeometry(radius, length, 12).rotateX(Math.PI).translate(0, -length / 2, 0);
+        const flame = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false }));
+        flame.visible = false;
+        flame.castShadow = false;
+        rocket.add(flame);
+        launch.flames.push(flame);
       }
+      // In plain metres, because they must reach the road: a stream of fire rolling out of the pad and across the road
+      // for the first seconds, and the cloud of smoke and moon dust after it. Each is one instanced mesh (one draw):
+      // puffs grow and then shrink away instead of fading, so they can share a material; the fire changes colour
+      // puff by puff, yellow to orange to dark red, through the instance colours.
+      const puff = new THREE.IcosahedronGeometry(1, 1);
+      const cloud = (material, count) => {
+        const cloudMesh = new THREE.InstancedMesh(puff, material, count);
+        cloudMesh.frustumCulled = false;
+        cloudMesh.castShadow = false;
+        cloudMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        cloudMesh.visible = false;
+        g.add(cloudMesh);
+        return cloudMesh;
+      };
+      launch.fire = cloud(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.68, depthWrite: false }), FIRE_PUFFS);
+      for (let i = 0; i < FIRE_PUFFS; i += 1) launch.fire.setColorAt(i, FIRE_HOT);
+      launch.dust = cloud(new THREE.MeshLambertMaterial({ color: 0xaeb2ba, transparent: true, opacity: 0.5, depthWrite: false }), DUST_PUFFS);
       kit.dynamic(rocket);
-      for (const puff of rocketParts.puffs) kit.dynamic(puff);
+      kit.dynamic(launch.fire);
+      kit.dynamic(launch.dust);
     },
     // The moon base: the tower of grey blocks with the round target on top, a dome, and the red flag.
     torre(g) {
@@ -235,8 +335,7 @@ export function build(kit, scene, track, layout) {
   const cometFrom = new THREE.Vector3(), cometTo = new THREE.Vector3();
   let cometNumber = -1;
 
-  let plan = null, planSeed = null;
-  const pad = rocket ? rocket.position.clone() : null;
+  let plan = null, planRace, launchAt = null;
   kit.animate((clock, dt, racers, currentTrack, race) => {
     // The satellite goes round once a minute, high over the circuit, turning slowly as it goes.
     const orbit = clock * (Math.PI * 2 / 60);
@@ -261,26 +360,39 @@ export function build(kit, scene, track, layout) {
     }
 
     if (!rocket) return;
-    if (race && race.seed !== planSeed) { planSeed = race.seed; plan = rocketPlan(race.seed); }
-    const since = race && plan ? race.time - plan.at : -1;
-    // Ignition for two seconds, then the climb; it does not come back in the same race.
-    const climb = since > 2 ? 0.5 * 7 * (since - 2) ** 2 : 0;
-    rocket.position.set(pad.x + (since > 0 && since < 2 ? Math.sin(clock * 60) * 0.08 : 0), pad.y + Math.min(climb, 600), pad.z);
-    rocket.visible = climb < 600;
-    rocketParts.flame.visible = since > 0 && climb < 600;
-    if (rocketParts.flame.visible) rocketParts.flame.scale.set(1, 0.8 + Math.abs(Math.sin(clock * 23)) * 0.5 + Math.min(since, 4) * 0.2, 1);
-    // The smoke: puffs born one after the other at the pad, rolling out towards the road (local +z) and over it,
-    // growing, then thinning away. For about twenty seconds the road past the rocket runs through a fog bank.
-    rocketParts.puffs.forEach((puff, i) => {
-      const age = since - i * 0.45;
-      puff.visible = age > 0 && age < 18;
-      if (!puff.visible) return;
-      const side = ((i * 37) % 11) / 5 - 1;
-      // Kept low and no bigger than a car is long: the chase camera flies at ~11 m, and puffs that reached it filled
-      // the whole screen white. Like this the road runs through a fog bank you can still see through.
-      puff.position.set(pad.x + side * (6 + age * 1.4), 1.2 + Math.min(age, 4) * 0.3 + (i % 3) * 0.5, pad.z + Math.min(age * 4.2, 44) + (i % 4) * 2);
-      puff.scale.setScalar(1.4 + Math.min(age, 6) * 0.5);
-      puff.material.opacity = Math.min(0.6, age * 0.6) * (age > 12 ? Math.max(0, (18 - age) / 6) : 1);
+    // A new race, a new plan: whether the rocket leaves, on which lap, and how far before it the first pilot must be.
+    if (race !== planRace) { planRace = race; plan = race ? rocketPlan(race.seed) : null; launchAt = null; }
+    if (plan && launchAt === null) {
+      const lap = Math.min(plan.lap, currentTrack.laps);
+      for (const racer of racers) {
+        if (!racer.isPlayer || racer.finished) continue;
+        const onLap = Math.floor(racer.progress / currentTrack.length) + 1;
+        const before = currentTrack.wrap(launch.distance - racer.progress);
+        if (onLap === lap && before <= plan.lead && before > plan.lead - 40) { launchAt = race.time; break; }
+      }
+    }
+    const since = launchAt !== null ? race.time - launchAt : -1;
+    // Ignition for two seconds (it shudders on the pad), then the climb; it does not come back in the same race.
+    const climb = since > 2 ? 0.5 * 6 * (since - 2) ** 2 : 0;
+    const shudder = since > 0 && since < 2.5 ? Math.sin(clock * 60) * 0.03 : 0;
+    rocket.position.set(shudder, 1 + Math.min(climb, 900) / ROCKET_SCALE, 0);
+    rocket.visible = climb < 900;
+    const burning = since > 0 && climb < 900;
+    launch.flames.forEach((flame, i) => {
+      flame.visible = burning;
+      if (burning) flame.scale.set(1, 0.8 + Math.abs(Math.sin(clock * (23 + i * 7))) * 0.5 + Math.min(since, 3) * 0.5, 1);
     });
+    // The ground shakes for the pilots near the pad (the renderer reads it through kit.quake): hard while the rocket
+    // lights and lifts off, then dying away as it climbs.
+    const quake = since > 0 ? Math.min(1, since / 0.6) * Math.max(0, Math.min(1, (9 - since) / 5)) : 0;
+    kit.quake(launch.x, launch.z, quake, 150);
+    // The cloud: puffs born one after the other at the pad, rolling out in a fan towards the road and along it,
+    // growing, then shrinking away. Kept low — the top of the biggest puff stays under eight metres — because the
+    // chase camera flies at ~11 m and a puff that reached it once filled the whole screen white. The road runs
+    // through a thick, rolling cloud and you can still see where it goes.
+    launch.fire.visible = since > 0 && since < FIRE_SPILL + FIRE_LIFE;
+    if (launch.fire.visible) poseFire(launch.fire, since);
+    launch.dust.visible = since > 0 && since < 26;
+    if (launch.dust.visible) poseCloud(launch.dust, DUST_PUFFS, since, 0.4, 0.17, 52, 2.2);
   });
 }

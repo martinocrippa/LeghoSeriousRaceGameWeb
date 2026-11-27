@@ -316,7 +316,10 @@ export function createLocalScenery(track) {
   const kit={mat,mesh,box,cyl,cone,roofTop,windows,sign,tree,lamp,cypress,legs,cream,roof,glass,green,stone,lampGlow,wood,darkWood,snow,
     builders,placeLandmark,inside,track,layout,groundAt:(x,z)=>track.groundHeight?.(x,z)||0,
     dynamic:(object)=>{object.traverse(m=>{if(m.isMesh)m.userData.dynamic=true;});return object;},
-    animate:(fn)=>{animators.push(fn);}};
+    animate:(fn)=>{animators.push(fn);},
+    // The ground shaking (the Moon rocket): strength 0-1 at (x, z), felt up to `reach` metres away; the renderer
+    // shakes the camera of each pilot that close. One reused object, written every frame by the animation.
+    quake:(x,z,strength,reach)=>{const q=scene.userData.quake||(scene.userData.quake={x:0,z:0,strength:0,reach:1});q.x=x;q.z=z;q.strength=strength;q.reach=reach;}};
   const module=sceneryModule(track);
   if(module?.build)module.build(kit,scene,track,layout);
   else for(const item of layout.landmarks)placeLandmark(item,builders[item.kind]);

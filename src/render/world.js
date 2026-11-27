@@ -60,6 +60,7 @@ export const worldMethods = {
     this.buildObstacles(track);
     this.buildCritters(track);
     this.buildHazards(track);
+    this.buildMeteors(track);
 
     const finish = new THREE.Group();
     const frame = track.frame(0);
@@ -472,9 +473,9 @@ export const worldMethods = {
   buildHazards(track) {
     const models = this.world.userData.hazards = [];
     if (!track.hazards?.length) return;
-    const tint = (hex, extra = {}) => material(hex, { roughness: 0.7, ...extra });
     // Bright and nearly opaque: at half opacity over the grey tarmac the orange came out beige and nobody saw it.
     const warn = material(0xff6a1a, { transparent: true, opacity: 0.82, depthWrite: false, emissive: 0x7a2a00, emissiveIntensity: 0.5 });
+    const parts = statueParts();
     for (const hazard of track.hazards) {
       const group = new THREE.Group();
       group.name = `statue-${hazard.id}`;
@@ -482,49 +483,7 @@ export const worldMethods = {
       group.position.copy(worldPoint(track, hazard.distance, hazard.side * (hazard.edge + 3.6), 0));
       // Local +z faces the road.
       group.rotation.y = Math.atan2(-hazard.side * frame.dz, hazard.side * frame.dx);
-      const skin = hazard.kind === 'halberd' ? tint(0xf4f1e6) : tint(0xffd23f);
-      const [torsoHex, legsHex] = hazard.kind === 'halberd' ? [0xf4f1e6, 0xf4f1e6] : hazard.kind === 'spear' ? [0xc8262c, 0x2b2f36] : [0xf2f0ea, 0x2f5fb0];
-      const torso = tint(torsoHex), legs = tint(legsHex), dark = tint(0x15161c), grey = tint(0x9aa0a8);
-      mesh(new THREE.BoxGeometry(1.3, 0.5, 2.2), grey, group, 0, 0.25, 0);                    // the plinth
-      for (const side of [-1, 1]) mesh(new THREE.BoxGeometry(1.1, 2.6, 1.4), legs, group, side * 0.62, 1.8, 0);
-      mesh(new THREE.BoxGeometry(2.6, 0.5, 1.4), legs, group, 0, 3.3, 0);
-      mesh(new THREE.BoxGeometry(2.6, 2.6, 1.3), torso, group, 0, 4.85, 0);
-      mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.6, 14), skin, group, 0, 7, 0);
-      for (const side of [-1, 1]) mesh(new THREE.SphereGeometry(0.14, 6, 5), dark, group, side * 0.35, 7.2, 0.9).castShadow = false;
-      if (hazard.kind === 'halberd') {
-        // The skeleton: ribs across the chest, a grin of teeth, black eye sockets.
-        for (let i = 0; i < 4; i += 1) mesh(new THREE.BoxGeometry(2.1, 0.14, 0.1), dark, group, 0, 4 + i * 0.5, 0.68).castShadow = false;
-        mesh(new THREE.BoxGeometry(0.8, 0.12, 0.1), dark, group, 0, 6.6, 0.92).castShadow = false;
-      } else if (hazard.kind === 'spear') {
-        // The knight: a black helmet with its visor slit and a gold crest.
-        mesh(new THREE.CylinderGeometry(1.05, 1.05, 1.3, 14), dark, group, 0, 7.45, 0);
-        mesh(new THREE.BoxGeometry(1.2, 0.18, 0.2), tint(0xf2f0ea), group, 0, 7.25, 1.02).castShadow = false;
-        mesh(new THREE.BoxGeometry(0.2, 0.8, 1.5), tint(0xf5c518), group, 0, 8.4, 0);
-      } else {
-        // The prisoner: black and white stripes and his black hair.
-        for (let i = 0; i < 4; i += 1) mesh(new THREE.BoxGeometry(2.64, 0.26, 1.34), dark, group, 0, 3.9 + i * 0.62, 0).castShadow = false;
-        mesh(new THREE.CylinderGeometry(1, 1, 0.5, 14), dark, group, 0, 7.85, -0.1);
-      }
-      // The arm on the far side hangs; the near one holds the weapon on a pivot at the shoulder.
-      mesh(new THREE.BoxGeometry(0.7, 2.4, 0.8), torso, group, -1.65, 4.9, 0);
-      const pivot = new THREE.Group();
-      pivot.position.set(1.65, 5.9, 0.2);
-      group.add(pivot);
-      mesh(new THREE.BoxGeometry(0.7, 2.2, 0.8), torso, pivot, 0, 1.1, 0);
-      mesh(new THREE.SphereGeometry(0.45, 8, 6), skin, pivot, 0, 2.3, 0);
-      // The weapon lies along the pivot's +y: raised it points up, brought down it lands on the road.
-      if (hazard.kind === 'halberd') {
-        mesh(new THREE.CylinderGeometry(0.16, 0.16, 12.8, 8), tint(0x6b4a2e), pivot, 0, 6.4, 0);
-        mesh(new THREE.BoxGeometry(0.25, 3, 2.2), grey, pivot, 0, 11.3, -0.8);
-        mesh(new THREE.ConeGeometry(0.35, 1.6, 6), grey, pivot, 0, 13.6, 0);
-      } else if (hazard.kind === 'spear') {
-        mesh(new THREE.CylinderGeometry(0.18, 0.18, 12.4, 8), tint(0x8a5a2e), pivot, 0, 6.2, 0);
-        mesh(new THREE.ConeGeometry(0.55, 2.2, 6), tint(0xc9cdd1), pivot, 0, 13.4, 0);
-        mesh(new THREE.BoxGeometry(1.6, 1.2, 0.08), tint(0xc8262c), pivot, 0.85, 10.6, 0).castShadow = false;   // a pennant
-      } else {
-        for (let i = 0; i < 9; i += 1) mesh(new THREE.TorusGeometry(0.32, 0.1, 5, 8), dark, pivot, 0, 2.8 + i * 1.05, 0).rotation.y = i % 2 ? Math.PI / 2 : 0;
-        mesh(new THREE.IcosahedronGeometry(1.4, 1), dark, pivot, 0, 12.6, 0);
-      }
+      const pivot = buildStatue(group, hazard.kind, parts);
       group.traverse((child) => { child.userData.dynamic = true; });
       this.world.add(group);
       // The patch of road the blow lands on.
@@ -1014,3 +973,232 @@ export const worldMethods = {
 
   /* ---------- Hit effects: brick debris, flashes, smoke and camera shake ---------- */,
 };
+
+/*
+ * The giant statues are minifigures eight metres tall: 1 mm of a real minifigure is 0.2 m here. Feet on a grey
+ * plinth 0.5 m high, legs and hips up to 3.6 m, the trapezoid torso to 6.1 m, then neck, a round-edged head and the
+ * stud on top. Every mesh is a leaf directly under the statue or directly under the arm's pivot: the Pi port merges
+ * the statue's fixed parts and the arm separately (compactStatues), so nothing may be nested deeper, and nothing
+ * uses an emissive or transparent material that would stop the merge.
+ */
+const TORSO_BASE = 3.6, TORSO_HEIGHT = 2.5, TORSO_BOTTOM = 1.55, TORSO_TOP = 1.2, TORSO_DEPTH = 1.6;
+const HEAD_BASE = 6.35, HEAD_RADIUS = 0.95, HEAD_HEIGHT = 1.75;
+
+/** Half the torso's width `y` metres above its base. */
+const torsoHalf = (y) => TORSO_BOTTOM + (TORSO_TOP - TORSO_BOTTOM) * (y / TORSO_HEIGHT);
+
+/**
+ * The geometries and materials of the three statues, made once per circuit and shared by all of them: slices of
+ * the trapezoid torso (the torso itself, stripes, ribs, the knight's breastplate), the rounded head, the C hand.
+ */
+function statueParts() {
+  const geometries = new Map(), materials = new Map();
+  const shared = (key, make) => {
+    if (!geometries.has(key)) geometries.set(key, make());
+    return geometries.get(key);
+  };
+  const outline = (points) => new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
+  const extrude = (shape, depth) => {
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+    geometry.translate(0, 0, -depth / 2);
+    return geometry;
+  };
+  return {
+    tint: (hex) => {
+      if (!materials.has(hex)) materials.set(hex, material(hex, { roughness: 0.55 }));
+      return materials.get(hex);
+    },
+    // A horizontal slice of the torso from y0 to y1 (metres above its base), `grow` wider on every side and `depth`
+    // deep, centred front to back.
+    slice: (y0, y1, grow = 0, depth = TORSO_DEPTH) => shared(`slice:${y0}:${y1}:${grow}:${depth}`, () => extrude(outline([
+      [-torsoHalf(y0) - grow, y0], [torsoHalf(y0) + grow, y0], [torsoHalf(y1) + grow, y1], [-torsoHalf(y1) - grow, y1],
+    ]), depth)),
+    // The head: a cylinder with rounded top and bottom edges, turned on a lathe.
+    head: () => shared('head', () => new THREE.LatheGeometry([
+      [0, 0], [0.72, 0], [0.88, 0.06], [HEAD_RADIUS, 0.22], [HEAD_RADIUS, HEAD_HEIGHT - 0.22], [0.88, HEAD_HEIGHT - 0.06], [0.72, HEAD_HEIGHT], [0, HEAD_HEIGHT],
+    ].map(([x, y]) => new THREE.Vector2(x, y)), 18)),
+    // The C-shaped hand: an open ring, its hole along local z.
+    hand: () => shared('hand', () => new THREE.TorusGeometry(0.3, 0.15, 6, 12, Math.PI * 1.55)),
+    box: (w, h, d) => shared(`box:${w}:${h}:${d}`, () => new THREE.BoxGeometry(w, h, d)),
+    cyl: (top, bottom, h, n = 10) => shared(`cyl:${top}:${bottom}:${h}:${n}`, () => new THREE.CylinderGeometry(top, bottom, h, n)),
+    ball: (r, w = 10, h = 8) => shared(`ball:${r}:${w}:${h}`, () => new THREE.SphereGeometry(r, w, h)),
+    torus: (r, tube, arc = Math.PI * 2, n = 10) => shared(`torus:${r}:${tube}:${arc}:${n}`, () => new THREE.TorusGeometry(r, tube, 5, n, arc)),
+    cone: (r, h, n = 8) => shared(`cone:${r}:${h}:${n}`, () => new THREE.ConeGeometry(r, h, n)),
+    // The knight's helmet round the back and sides of the head, open at the face.
+    visor: () => shared('visor', () => new THREE.CylinderGeometry(HEAD_RADIUS + 0.14, HEAD_RADIUS + 0.18, 1.1, 16, 1, false, Math.PI * 0.27, Math.PI * 1.46)),
+    // The prisoner's hair at the back of the head.
+    nape: () => shared('nape', () => new THREE.CylinderGeometry(HEAD_RADIUS + 0.1, HEAD_RADIUS + 0.12, 0.9, 16, 1, false, Math.PI * 0.55, Math.PI * 0.9)),
+    // The top half of a ball: helmets and hair.
+    dome: (r) => shared(`dome:${r}`, () => new THREE.SphereGeometry(r, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2)),
+    // A round print facing +z (eyes).
+    dot: (r) => shared(`dot:${r}`, () => new THREE.CylinderGeometry(r, r, 0.06, 10).rotateX(Math.PI / 2)),
+    // A flat piece cut from an outline (blades, spear heads, pennants): `points` in the xy plane, `thick` deep.
+    flat: (key, points, thick) => shared(`flat:${key}`, () => extrude(outline(points), thick)),
+  };
+}
+
+/** What each statue wears (the minifigures of the photos pianeta-arcobaleno*.jpg). */
+const STATUE_LOOKS = {
+  // The skeleton: all white bone (its torso the grey of the shadows between the ribs), the halberd in dark grey.
+  halberd: { skin: 0xf4f1e6, torso: 0x8f8b80, arms: 0xf4f1e6, hands: 0xf4f1e6, legs: 0xf4f1e6, hips: 0xf4f1e6 },
+  // The knight: dark red tunic under a steel breastplate, blue sleeves, black legs, black helmet.
+  spear: { skin: 0xffd23f, torso: 0x9b1b22, arms: 0x1f5fd0, hands: 0xffd23f, legs: 0x2b2f36, hips: 0x2b2f36 },
+  // The prisoner: white shirt with black stripes, blue jeans, black hair.
+  ball: { skin: 0xffd23f, torso: 0xf2f0ea, arms: 0xf2f0ea, hands: 0xffd23f, legs: 0x2f5fb0, hips: 0x2f5fb0 },
+};
+const DARK = 0x15161c, STEEL = 0x9aa0a8, GOLD = 0xf5c518, PLINTH = 0x8d939b, IRON = 0x5d636c, BONE = 0xf4f1e6;
+
+/**
+ * Builds one statue under `group` (local +z faces the road) and returns the pivot of the arm holding the weapon, at
+ * the near shoulder. The weapon lies along the pivot's +y: raised it points up, brought down it lands on the road.
+ */
+function buildStatue(group, kind, parts) {
+  const look = STATUE_LOOKS[kind] || STATUE_LOOKS.halberd;
+  const bone = kind === 'halberd';
+  const put = (geometry, hex, parent, x, y, z, shadow = true) => {
+    const part = mesh(geometry, parts.tint(hex), parent, x, y, z);
+    part.castShadow = shadow;
+    return part;
+  };
+  // Printed details sit on the surface and cast no shadow.
+  const print = (geometry, x, y, z, hex = DARK) => put(geometry, hex, group, x, y, z, false);
+
+  // The plinth: a grey plate with two studs showing in front of the feet.
+  put(parts.box(3.6, 0.5, 2.6), PLINTH, group, 0, 0.25, 0);
+  for (const side of [-1, 1]) put(parts.cyl(0.42, 0.42, 0.3, 12), PLINTH, group, side * 1.2, 0.65, 1.0);
+
+  // Legs and hips.
+  if (bone) {
+    for (const side of [-1, 1]) {
+      put(parts.box(1.2, 0.45, 1.75), look.legs, group, side * 0.72, 0.73, 0.15);           // the foot
+      put(parts.cyl(0.26, 0.3, 2.15, 8), look.legs, group, side * 0.72, 2.0, 0);            // shin and thigh
+      put(parts.ball(0.4, 8, 6), look.legs, group, side * 0.72, 2.0, 0.06);                 // the knee
+    }
+    put(parts.box(2.5, 0.5, 1.2), look.hips, group, 0, 3.3, 0);                             // the pelvis
+    for (const side of [-1, 1]) put(parts.ball(0.42, 8, 6), look.hips, group, side * 0.95, 3.15, 0.1);
+  } else {
+    for (const side of [-1, 1]) {
+      put(parts.box(1.45, 0.55, 1.85), look.legs, group, side * 0.76, 0.78, 0.17);
+      put(parts.box(1.45, 2.0, 1.5), look.legs, group, side * 0.76, 2.05, 0);
+    }
+    put(parts.box(3.05, 0.55, 1.5), look.hips, group, 0, 3.33, 0);
+    put(parts.cyl(0.26, 0.26, 3.2, 8), look.hips, group, 0, 3.0, 0).rotation.z = Math.PI / 2;   // the hip pin
+  }
+
+  // The torso, its prints and what is worn on it.
+  put(parts.slice(0, TORSO_HEIGHT), look.torso, group, 0, TORSO_BASE, 0);
+  if (bone) {
+    // The ribcage: the torso in the grey of shadowed bone, four white ribs and the collarbones standing out of it,
+    // the breastbone down the middle.
+    for (let i = 0; i < 4; i += 1) {
+      const y = 0.45 + i * 0.42;
+      put(parts.slice(y, y + 0.24, 0.05, TORSO_DEPTH + 0.12), BONE, group, 0, TORSO_BASE, 0);
+    }
+    put(parts.slice(2.15, TORSO_HEIGHT, 0.03, TORSO_DEPTH + 0.08), BONE, group, 0, TORSO_BASE, 0);
+    put(parts.box(0.4, 1.9, 0.22), BONE, group, 0, TORSO_BASE + 1.3, TORSO_DEPTH / 2 + 0.06);
+  } else if (kind === 'spear') {
+    // A steel breastplate on the tunic, a gold belt, a gold edge at the neck and steel shoulder plates.
+    put(parts.slice(0.5, 2.25, -0.38, 0.2), STEEL, group, 0, TORSO_BASE, TORSO_DEPTH / 2);
+    put(parts.slice(0.2, 0.45, 0.03, TORSO_DEPTH + 0.06), GOLD, group, 0, TORSO_BASE, 0);
+    put(parts.box(1.6, 0.16, 0.24), GOLD, group, 0, TORSO_BASE + 2.3, TORSO_DEPTH / 2 + 0.04);
+    for (const side of [-1, 1]) put(parts.ball(0.72, 10, 6), STEEL, group, side * 1.5, TORSO_BASE + 2.25, 0).scale.set(1, 0.6, 1.05);
+  } else {
+    // Black stripes all the way round.
+    for (let i = 0; i < 4; i += 1) {
+      const y = 0.25 + i * 0.55;
+      put(parts.slice(y, y + 0.26, 0.03, TORSO_DEPTH + 0.06), DARK, group, 0, TORSO_BASE, 0);
+    }
+  }
+
+  // Neck, head and what is on it. A print follows the head's curve: `x` is measured round the face.
+  put(parts.cyl(0.5, 0.5, 0.3, 12), look.skin, group, 0, HEAD_BASE - 0.15, 0);
+  put(parts.head(), look.skin, group, 0, HEAD_BASE, 0);
+  const onFace = (geometry, x, y, tilt = 0) => {
+    const angle = x / HEAD_RADIUS, r = HEAD_RADIUS + 0.01;
+    const part = print(geometry, Math.sin(angle) * r, HEAD_BASE + y, Math.cos(angle) * r);
+    part.rotation.order = 'YXZ';
+    part.rotation.set(0, angle, tilt);
+    return part;
+  };
+  // A smile (or a grin) from short strokes along an arc.
+  const smile = (y, width, depth, thick) => {
+    for (let i = -2; i <= 2; i += 1) {
+      const t = i * 0.42;
+      onFace(parts.box(width * 0.27, thick, 0.06), Math.sin(t) * width / 2, y - (1 - Math.cos(t)) * -depth, t * 0.75);
+    }
+  };
+  if (kind === 'spear') {
+    // The knight's helmet: a black dome, cheek and neck guards round the sides and back, open at the face, a nose
+    // guard down the middle, a gold band and a spike on top.
+    put(parts.dome(HEAD_RADIUS + 0.14), DARK, group, 0, HEAD_BASE + 1.2, 0);
+    put(parts.visor(), DARK, group, 0, HEAD_BASE + 0.66, 0);
+    put(parts.box(0.2, 0.7, 0.16), DARK, group, 0, HEAD_BASE + 1.0, HEAD_RADIUS + 0.12);
+    put(parts.torus(HEAD_RADIUS + 0.17, 0.09, Math.PI * 2, 18), GOLD, group, 0, HEAD_BASE + 1.2, 0).rotation.x = Math.PI / 2;
+    put(parts.cone(0.28, 1.0, 8), DARK, group, 0, HEAD_BASE + 1.2 + HEAD_RADIUS + 0.55, 0);
+    put(parts.ball(0.2, 8, 6), GOLD, group, 0, HEAD_BASE + 1.2 + HEAD_RADIUS + 1.07, 0);
+    // A stern face under it: eyes, frowning brows and a moustache.
+    for (const side of [-1, 1]) {
+      onFace(parts.dot(0.1), side * 0.36, 0.86);
+      onFace(parts.box(0.3, 0.08, 0.06), side * 0.36, 1.05, side * 0.35);
+      onFace(parts.box(0.34, 0.12, 0.06), side * 0.19, 0.5, -side * 0.3);
+    }
+  } else if (bone) {
+    // The skull: big black eye sockets, a nose hole, a grin of teeth, and the stud.
+    for (const side of [-1, 1]) onFace(parts.dot(0.24), side * 0.38, 1.0);
+    onFace(parts.cone(0.12, 0.24, 3), 0, 0.66, Math.PI);
+    smile(0.38, 0.95, 0.06, 0.07);
+    for (let i = -2; i <= 2; i += 1) onFace(parts.box(0.05, 0.22, 0.06), i * 0.17, 0.32 + Math.abs(i) * 0.012);
+    put(parts.cyl(0.55, 0.55, 0.35, 14), look.skin, group, 0, HEAD_BASE + HEAD_HEIGHT + 0.17, 0);
+  } else {
+    // The prisoner: black hair over the top and the back with a ragged fringe, brows, dot eyes and a big smile.
+    put(parts.dome(HEAD_RADIUS + 0.1), DARK, group, 0, HEAD_BASE + 1.25, 0).scale.set(1, 0.8, 1);
+    put(parts.nape(), DARK, group, 0, HEAD_BASE + 0.85, 0);
+    for (let i = -2; i <= 2; i += 1) onFace(parts.box(0.38, 0.3, 0.12), i * 0.3, 1.24 - (i % 2 ? 0.05 : 0), i * 0.25);
+    for (const side of [-1, 1]) {
+      onFace(parts.dot(0.1), side * 0.34, 0.92);
+      onFace(parts.box(0.28, 0.06, 0.06), side * 0.34, 1.1, side * -0.15);
+    }
+    smile(0.6, 0.85, 0.12, 0.07);
+  }
+
+  // The far arm hangs by the side, its C hand open to the front.
+  const shoulder = bone ? parts.ball(0.36, 10, 8) : parts.ball(0.46, 10, 8);
+  put(shoulder, look.arms, group, -1.6, 5.85, 0.05);
+  put(bone ? parts.cyl(0.17, 0.17, 1.8, 8) : parts.cyl(0.36, 0.4, 1.85, 10), look.arms, group, -1.74, 4.95, 0.22).rotation.set(-0.19, 0, -0.13);
+  if (bone) put(parts.ball(0.26, 8, 6), look.arms, group, -1.74, 4.95, 0.22);
+  put(parts.cyl(0.2, 0.2, 0.3, 8), look.hands, group, -1.86, 3.95, 0.4);
+  put(parts.hand(), look.hands, group, -1.9, 3.62, 0.5).rotation.set(0, Math.PI / 2, Math.PI * 0.72);
+
+  // The near arm, raised on its pivot with the weapon through its C hand.
+  const pivot = new THREE.Group();
+  pivot.position.set(1.65, 5.9, 0.2);
+  group.add(pivot);
+  put(shoulder, look.arms, pivot, 0, 0, 0);
+  put(bone ? parts.cyl(0.17, 0.17, 1.8, 8) : parts.cyl(0.4, 0.36, 1.85, 10), look.arms, pivot, 0, 0.95, 0);
+  if (bone) put(parts.ball(0.26, 8, 6), look.arms, pivot, 0, 0.95, 0);
+  put(parts.cyl(0.2, 0.2, 0.3, 8), look.hands, pivot, 0, 1.98, 0);
+  put(parts.hand(), look.hands, pivot, 0, 2.3, 0).rotation.set(Math.PI / 2, 0, -Math.PI * 0.2);
+
+  if (kind === 'halberd') {
+    // A dark grey bar with an axe blade on one side, a hook on the other and a spike on top.
+    put(parts.cyl(0.16, 0.16, 12.6, 8), IRON, pivot, 0, 7.6, 0);
+    put(parts.flat('axe', [[0, -0.75], [1.1, -1.0], [2.1, -1.75], [2.45, -0.9], [2.55, 0], [2.45, 0.9], [2.1, 1.75], [1.1, 1.0], [0, 0.75]], 0.22), IRON, pivot, 0, 12.0, 0).rotation.y = Math.PI / 2;
+    put(parts.flat('hook', [[0, -0.35], [1.3, 0.2], [1.45, 0.75], [1.05, 0.4], [0, 0.35]], 0.18), IRON, pivot, 0, 12.0, 0).rotation.y = -Math.PI / 2;
+    put(parts.flat('spike', [[-0.38, 0], [0.38, 0], [0.12, 1.0], [0, 1.9], [-0.12, 1.0]], 0.24), IRON, pivot, 0, 13.85, 0).rotation.y = Math.PI / 2;
+    put(parts.cyl(0.26, 0.26, 0.5, 8), IRON, pivot, 0, 12.0, 0);
+  } else if (kind === 'spear') {
+    // A brown shaft, a steel leaf head on a collar, and a red pennant with a gold edge below it.
+    put(parts.cyl(0.17, 0.17, 12.2, 8), 0x7a4a24, pivot, 0, 7.4, 0);
+    put(parts.cyl(0.27, 0.27, 0.45, 8), STEEL, pivot, 0, 13.4, 0);
+    put(parts.flat('leaf', [[0, 0], [0.55, 0.7], [0.4, 1.6], [0, 2.6], [-0.4, 1.6], [-0.55, 0.7]], 0.24), 0xc9cdd1, pivot, 0, 13.55, 0);
+    put(parts.flat('pennant', [[0, 0], [1.9, 0.15], [1.4, 0.55], [1.9, 0.95], [0, 1.1]], 0.08), 0xc8262c, pivot, 0.12, 11.6, 0, false);
+    put(parts.box(1.9, 0.2, 0.1), GOLD, pivot, 1.07, 12.62, 0, false);
+  } else {
+    // A shackle round the wrist, a chain of links and the black ball.
+    put(parts.torus(0.42, 0.1, Math.PI * 2, 12), STEEL, pivot, 0, 1.9, 0).rotation.x = Math.PI / 2;
+    for (let i = 0; i < 9; i += 1) put(parts.torus(0.32, 0.1, Math.PI * 2, 8), 0x3a3f47, pivot, 0, 2.75 + i * 1.05, 0).rotation.y = i % 2 ? Math.PI / 2 : 0;
+    put(parts.ball(1.4, 14, 10), DARK, pivot, 0, 12.6, 0);
+    put(parts.cyl(0.3, 0.3, 0.35, 8), 0x3a3f47, pivot, 0, 11.2, 0);
+  }
+  return pivot;
+}

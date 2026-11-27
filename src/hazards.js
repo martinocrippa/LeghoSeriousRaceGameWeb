@@ -61,6 +61,15 @@ export function hazardHits(hazard, time, lane, along, y) {
   return hazardState(hazard, time).state === 'strike';
 }
 
+/** Whether the statue's blow is on the road at any moment between `from` and `to` (race clock, from <= to). */
+export function hazardStrikesDuring(hazard, from, to) {
+  const strikeAt = hazard.period - hazard.strike;
+  // The start of the latest blow that began at or before `from`, then every blow after it until `to`.
+  let start = Math.floor((from + hazard.offset - strikeAt) / hazard.period) * hazard.period + strikeAt - hazard.offset;
+  for (; start < to; start += hazard.period) if (start + hazard.strike > from) return true;
+  return false;
+}
+
 /**
  * Rules a circuit's statues must follow: on the lap, not in a ramp's run or landing (a car in the air would be
  * swatted as it comes down), not on a crate row (nobody should have to choose between a bonus and a halberd), not
