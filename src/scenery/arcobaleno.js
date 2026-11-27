@@ -8,12 +8,46 @@
  * own clock. The robot chicken pecks along the verge, the robot monkey flies round the circuit on a hoverboard, the
  * cannon turns and fires confetti, the flag flaps in the wind. The giant statues are drawn by the renderer from the
  * circuit's hazards (they strike the road, so they are gameplay, not scenery).
+ *
+ * Now and then a flock of 10 to 25 birds of every colour, blown along by the wind, crosses the road low, just over
+ * the cars, a little ahead of a pilot (`flockPlan`: when, how many and which way, from the race seed). Graphics only.
  */
 import * as THREE from 'three';
 import { seeded } from '../random.js';
 
 export const streetHouses = 0;
 export const RESERVED = { mostro: 30, gallina: 26, cannone: 22, bandiera: 16, cespuglio: 16 };
+
+/** Seconds of race clock per chance of a flock, how long a flock takes to cross, and the most birds in one. */
+export const FLOCK_SLOT = 14;
+export const FLOCK_TIME = 5;
+export const FLOCK_MAX = 25;
+
+/**
+ * The flock of the `slot`-th stretch of FLOCK_SLOT seconds in the race started from `seed`: null (no flock this
+ * time, about two stretches in five), or when it starts (`at`, race seconds, always over before the next stretch),
+ * how many birds, which way it crosses (`side`), how far the wind pushes it along the road (`drift`, metres), how
+ * high it flies over the road and which colours it starts from.
+ */
+export function flockPlan(seed, slot) {
+  if (!(slot >= 0)) return null;
+  // One stream per race, seven draws per stretch, read from the start: hashing seed and slot together gave plans
+  // that followed each other in step (bird counts going up one by one).
+  const random = seeded(((Number(seed) >>> 0) ^ 0x5bd1e995) >>> 0);
+  // The first draws barely move between neighbouring seeds (as in rocketPlan).
+  random(); random();
+  for (let i = 0; i < slot * 7; i += 1) random();
+  const none = random() < 0.4;
+  const plan = {
+    at: slot * FLOCK_SLOT + 1 + random() * (FLOCK_SLOT - FLOCK_TIME - 2),
+    count: 10 + Math.floor(random() * (FLOCK_MAX - 9)),
+    side: random() < 0.5 ? -1 : 1,
+    drift: (random() - 0.5) * 24,
+    height: 1.9 + random() * 1.4,
+    palette: Math.floor(random() * 6),
+  };
+  return none ? null : plan;
+}
 
 const PLATES = [0xe5203a, 0xf5c518, 0x8fb39a, 0xd9c08a, 0x1f5fd0, 0x2b2f36, 0xf2f0ea, 0x2f9a55];
 const WATER = 0x3fb6f2;
@@ -299,8 +333,120 @@ export function build(kit, scene, track, layout) {
   const muzzle = new THREE.Vector3(), from = new THREE.Vector3(), to = new THREE.Vector3(), mid = new THREE.Vector3();
   const CONFETTI_EVERY = 9;
 
+  // The flocks of the wind: one instanced mesh each for bodies, wings and beaks, FLOCK_MAX birds, coloured per
+  // instance. Each bird keeps its own place in the flock, wingbeat and wobble (seeded once); the flock gives the path.
+  const flockBirds = [];
+  const birdRandom = seeded(9071);
+  for (let i = 0; i < FLOCK_MAX; i += 1) {
+    flockBirds.push({
+      along: (birdRandom() - 0.5) * 14, across: (birdRandom() - 0.5) * 12, up: (birdRandom() - 0.5) * 2.2,
+      phase: birdRandom() * Math.PI * 2, flap: 15 + birdRandom() * 9, sway: 1.6 + birdRandom() * 2.2,
+    });
+  }
+  const bodyGeo = new THREE.SphereGeometry(0.42, 8, 6).scale(0.85, 0.8, 1.45);
+  const wingGeo = new THREE.BoxGeometry(1.25, 0.08, 0.72).translate(0.62, 0, -0.05);
+  const beakGeo = new THREE.ConeGeometry(0.14, 0.42, 5).rotateX(Math.PI / 2).translate(0, 0.04, 0.75);
+  const flockBody = new THREE.InstancedMesh(bodyGeo, new THREE.MeshStandardMaterial({ roughness: 0.6 }), FLOCK_MAX);
+  const flockWings = new THREE.InstancedMesh(wingGeo, new THREE.MeshStandardMaterial({ roughness: 0.6 }), FLOCK_MAX * 2);
+  const flockBeaks = new THREE.InstancedMesh(beakGeo, kit.mat(0xff9a1a), FLOCK_MAX);
+  const flockGroup = new THREE.Group(); flockGroup.name = 'arcobaleno-stormo'; scene.add(flockGroup);
+  for (const instanced of [flockBody, flockWings, flockBeaks]) {
+    // They fly anywhere over the plain: no bounding sphere to cull them by, and too small and quick to need shadows.
+    instanced.frustumCulled = false;
+    instanced.castShadow = false;
+    instanced.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    flockGroup.add(instanced);
+  }
+  flockGroup.visible = false;
+  kit.dynamic(flockGroup);
+  const tint = new THREE.Color();
+  const colourFlock = (palette) => {
+    for (let i = 0; i < FLOCK_MAX; i += 1) {
+      const [bodyHex, wingHex] = BIRD_COLOURS[(i + palette) % BIRD_COLOURS.length];
+      flockBody.setColorAt(i, tint.setHex(bodyHex));
+      flockWings.setColorAt(i * 2, tint.setHex(wingHex));
+      flockWings.setColorAt(i * 2 + 1, tint.setHex(wingHex));
+    }
+    flockBody.instanceColor.needsUpdate = true;
+    flockWings.instanceColor.needsUpdate = true;
+  };
+  colourFlock(0);
+  const birdMatrix = new THREE.Matrix4(), wingMatrix = new THREE.Matrix4(), hinge = new THREE.Matrix4();
+  const birdAt = new THREE.Vector3(), birdTurn = new THREE.Quaternion(), birdEuler = new THREE.Euler(0, 0, 0, 'YXZ'), unit = new THREE.Vector3(1, 1, 1);
+  // The flock in the air (flockNow): its plan, the stretch and seed it came from, where it crosses, its colours.
+  let flockNow = null, flockSlot = -1, flockSeed = -1, flockAt = -1, flockColours = 0, flockFrame = null, flockRoad = 0;
+  const crossingNear = (distance) => {
+    let d = track.wrap(distance);
+    // Never through a loop-the-loop or a bridge section: the birds would fly through its walls.
+    for (const section of track.sections || []) {
+      const to = section.from + (section.span ?? 0);
+      if (d > section.from - 12 && d < to + 12) d = track.wrap(to + 14);
+    }
+    // Nor near where the road runs under the other strand of the figure of eight: they would fly into the deck.
+    const underDeck = (at) => {
+      for (let x = -30; x <= 30; x += 5) if ((track.headroom?.(track.wrap(at + x)) ?? Infinity) < Infinity) return true;
+      return false;
+    };
+    for (let tries = 0; tries < 12 && underDeck(d); tries += 1) d = track.wrap(d + 10);
+    return d;
+  };
+  const flyFlock = (time, seed, racers) => {
+    const slot = Math.floor(time / FLOCK_SLOT);
+    if (slot !== flockSlot || seed !== flockSeed) {
+      flockSlot = slot; flockSeed = seed; flockAt = -1;
+      flockNow = flockPlan(seed, slot);
+    }
+    const since = flockNow ? time - flockNow.at : -1;
+    if (!flockNow || since < 0 || since > FLOCK_TIME) { flockGroup.visible = false; return; }
+    if (flockAt < 0) {
+      // Where it crosses is chosen as it takes off: a little ahead of a pilot, so that it reaches the road about when
+      // the car does (on the menus, with nobody racing, somewhere on the lap).
+      let pilot = null, pilots = 0;
+      for (const racer of racers) if (racer.isPlayer) pilots += 1;
+      for (let i = 0, n = flockNow.palette % Math.max(1, pilots); i < racers.length; i += 1) {
+        if (racers[i].isPlayer && n-- === 0) { pilot = racers[i]; break; }
+      }
+      flockAt = crossingNear(pilot ? pilot.progress + Math.max(pilot.speed, 12) * FLOCK_TIME * 0.5 + 4 : flockNow.palette * track.length / 6);
+      flockFrame = track.frame(flockAt);
+      flockRoad = (track.elevation ? track.elevation(flockAt) : 0) + 0.2;
+      if (flockColours !== flockNow.palette) { flockColours = flockNow.palette; colourFlock(flockNow.palette); }
+    }
+    flockGroup.visible = true;
+    const k = since / FLOCK_TIME;
+    const f = flockFrame, road = flockRoad;
+    // Across the road, pushed along it by the wind.
+    const ax = f.dz * flockNow.side, az = -f.dx * flockNow.side;
+    const heading = Math.atan2(ax * 80 + f.dx * flockNow.drift, az * 80 + f.dz * flockNow.drift);
+    flockBody.count = flockBeaks.count = flockNow.count;
+    flockWings.count = flockNow.count * 2;
+    for (let i = 0; i < flockNow.count; i += 1) {
+      const bird = flockBirds[i];
+      const s = since + bird.phase;
+      // Gusts: each bird is thrown about on its own rhythm, so the flock never flies in formation.
+      const across = -40 + 80 * k + bird.across + Math.sin(s * bird.sway) * 1.6;
+      const along = bird.along + flockNow.drift * (k - 0.5) + Math.sin(s * 1.7 + bird.sway) * 1.4;
+      const lift = flockNow.height + bird.up * (0.4 + Math.abs(across) / 40) + (across / 40) ** 2 * 7 + Math.sin(s * 3.3) * 0.45;
+      birdAt.set(f.x + ax * across + f.dx * along, road + Math.max(1.4, lift), f.z + az * across + f.dz * along);
+      birdEuler.set(Math.sin(s * 2.1) * 0.25, heading + Math.sin(s * bird.sway * 0.7) * 0.35, Math.sin(s * bird.sway) * 0.45);
+      birdTurn.setFromEuler(birdEuler);
+      birdMatrix.compose(birdAt, birdTurn, unit);
+      flockBody.setMatrixAt(i, birdMatrix);
+      flockBeaks.setMatrixAt(i, birdMatrix);
+      // The wings: hinged at the shoulders, beating fast; the left one is the right one turned half round.
+      const beat = Math.sin(time * bird.flap + bird.phase) * 0.85;
+      wingMatrix.multiplyMatrices(birdMatrix, hinge.makeRotationZ(beat).setPosition(0.3, 0.12, 0));
+      flockWings.setMatrixAt(i * 2, wingMatrix);
+      wingMatrix.multiplyMatrices(birdMatrix, hinge.makeRotationZ(Math.PI - beat).setPosition(-0.3, 0.12, 0));
+      flockWings.setMatrixAt(i * 2 + 1, wingMatrix);
+    }
+    flockBody.instanceMatrix.needsUpdate = true;
+    flockWings.instanceMatrix.needsUpdate = true;
+    flockBeaks.instanceMatrix.needsUpdate = true;
+  };
+
   const open = new Map();
-  kit.animate((clock) => {
+  kit.animate((clock, dt, racers, currentTrack, race) => {
+    flyFlock(race ? race.time : clock, race ? race.seed : 1, racers);
     // Jaws: a lazy chomp all the time, wide open when a bird is about to fly out or about to fly in, and snapped
     // shut the moment one arrives. One map, refilled every frame.
     for (const m of monsters) open.set(m, 0.12 + Math.max(0, Math.sin(clock * 1.3 + m.phase)) * 0.18);

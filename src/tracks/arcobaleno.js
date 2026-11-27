@@ -9,11 +9,13 @@ import { boxRow, ramp, pad } from '../track-helpers.js';
  * them fly birds of every colour that the other monsters gobble up — some cross the road low enough to land on your
  * car. A robot chicken pecks along the verge, a robot monkey flies round on a hoverboard, rainbow arches stand over
  * the road, brick towers all around, and three giant statues — the skeleton with the halberd, the knight with the
- * spear, the prisoner with the ball and chain — strike across half the road on their own beat (hazards.js).
+ * spear, the prisoner with the ball and chain — strike across half the road on their own beat (hazards.js); the
+ * opponents mostly see the blow coming and keep to the free half. Now and then the wind blows a flock of coloured
+ * birds low across the road (scenery/arcobaleno.js, graphics only).
  */
 export const ARCOBALENO_TRACK = {
   id: 'arcobaleno', name: 'Il Pianeta Arcobaleno', tagline: 'Tre giri della morte, mostri e statue giganti',
-  description: 'Un pianeta tutto a mattoncini colorati, con tanto vento. È un otto: prima passi sotto il ponte, poi ci passi sopra! Sul rettilineo ti aspettano tre giri della morte uno dopo l’altro, poi il ponticello sul fiume e la discesa dal tetto del silos. Le bocche dei mostri si aprono e chiudono: ne escono uccelli di tutti i colori e gli altri mostri se li mangiano! La gallina robot becca lungo la strada, la scimmia robot vola sull’hoverboard e le statue giganti dello scheletro, del cavaliere e del carcerato menano colpi sulla strada: guarda la macchia arancione e passa dall’altra parte!',
+  description: 'Un pianeta tutto a mattoncini colorati, con tanto vento. È un otto: prima passi sotto il ponte, poi ci passi sopra! Sul rettilineo ti aspettano tre giri della morte uno dopo l’altro, poi il ponticello sul fiume e la discesa dal tetto del silos. Le bocche dei mostri si aprono e chiudono: ne escono uccelli di tutti i colori e gli altri mostri se li mangiano! La gallina robot becca lungo la strada, la scimmia robot vola sull’hoverboard e le statue giganti dello scheletro, del cavaliere e del carcerato menano colpi sulla strada: guarda la macchia arancione e passa dall’altra parte! Anche le altre macchine ci provano, ma ogni tanto qualcuna se le prende. E quando soffia il vento, stormi di uccelli colorati attraversano la strada proprio sopra le macchine.',
   length: 1100, roadWidth: 14, laps: 2,
   // Spline control points: the right-hand loop has five in a column so its far side comes out dead straight for
   // the three loop-the-loops (330–402 m). The strands cross at the origin: 83 m underneath, 652 m on the bridge.

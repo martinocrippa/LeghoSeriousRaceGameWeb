@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { ROAD_Y, JELLY_COLOR, CANDY_COLORS, OBSTACLE_DEBRIS, material, worldPoint } from './common.js';
 
+const _blast = new THREE.Vector3();
+
 export const effectsMethods = {
   effectMaterial(color) {
     this.effectMaterials ||= new Map();
@@ -120,6 +122,20 @@ export const effectsMethods = {
         }
         const shake = { squashed: 0.7, attacked: 0.8, 'rainbow-block': 0.25 }[event.type];
         if (racer?.isPlayer && shake) this.shake[racer.playerIndex] = Math.max(this.shake[racer.playerIndex], shake);
+      } else if (event.type === 'meteor-impact') {
+        // An asteroid landing (the blast itself is drawn by updateMeteors): the ground shakes for every pilot nearby,
+        // more the closer they are.
+        const at = worldPoint(this.track, event.distance, event.lane, ROAD_Y, _blast);
+        for (const racer of race?.racers || []) {
+          if (!racer.isPlayer) continue;
+          const model = this.racerModels.get(racer.id);
+          if (!model) continue;
+          const near = 1 - model.root.position.distanceTo(at) / 70;
+          if (near > 0) this.shake[racer.playerIndex] = Math.max(this.shake[racer.playerIndex], 0.25 + near * 0.6);
+        }
+      } else if (event.type === 'meteor-hit') {
+        const racer = race?.racers?.find((entry) => entry.id === event.racerId);
+        if (racer?.isPlayer) this.shake[racer.playerIndex] = Math.max(this.shake[racer.playerIndex], 1);
       } else if (event.type === 'wreck' || event.type === 'respawn') {
         // Third hit: the whole car comes apart in a cartoon fireball. A second later it is dropped back, brand new.
         const model = this.racerModels.get(event.racerId);

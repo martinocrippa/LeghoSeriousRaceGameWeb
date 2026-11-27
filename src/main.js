@@ -1038,6 +1038,11 @@ function updateHUD(dt){
     // The storm cloud: a thunderclap for everybody, and the notice says who is under it.
     if(ev.type==='use-item'&&ev.item==='storm'){playTone(70,.7,'sawtooth',.08);setTimeout(()=>playTone(55,.9,'square',.06),120);if(human){say('TEMPORALE! Tutti gli altri rallentano!',2.2,who);}}
     if(ev.type==='stormed'&&human){playTone(180,.3,'triangle',.06);say('Che temporale! Si va piano per 5 secondi',2.2,who);}
+    // Asteroids (the Moon): a falling whistle and a warning for the pilot it is aimed at, a boom that is louder the
+    // closer a pilot is, and a notice for a pilot it caught.
+    if(ev.type==='meteor-warn'){const t=race.racers.findIndex(r=>r.id===ev.targetId);if(t>=0&&t<players){say('Attento! Cade un asteroide!',1.8,t);[1500,1300,1100,900,720,560].forEach((f,i)=>setTimeout(()=>playTone(f,.2,'sine',.035),i*300));}}
+    if(ev.type==='meteor-impact'){const half=race.track.length/2;const near=Math.min(...race.racers.slice(0,players).map(r=>Math.abs(race.track.wrap(r.progress-ev.distance+half)-half)));const loud=near<120?.1:.035;playTone(46,.7,'sawtooth',loud);setTimeout(()=>playTone(70,.45,'square',loud*.7),60);}
+    if(ev.type==='meteor-hit'&&human){say('Preso dall’asteroide! Gira gira!',1.6,who);audio.duck();}
     // A desk, a cone or a bin going up: a bang, quieter when it happened far from the children.
     if(ev.type==='obstacle-break'){const owner=race.racers.findIndex(r=>r.id===ev.ownerId);playTone(ev.squash?160:60,ev.squash?.2:.45,'square',owner>=0&&owner<players?.08:.035);}
     if((ev.type==='lap'||ev.type==='finish')&&human){

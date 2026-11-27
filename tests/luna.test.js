@@ -6,7 +6,7 @@ import { rocketPlan } from '../src/scenery/luna.js';
 
 /**
  * The Moon: a little over half the Earth's gravity, so every jump lasts longer and nothing else changes; and the
- * rocket, which leaves in about one race in two, always at the same moment for the same seed.
+ * rocket, which leaves in about two races in three, always at the same moment for the same seed.
  */
 const base = { id: 'prova', name: 'Prova', length: 600, controlPoints: [[0, -80], [80, 0], [0, 80], [-80, 0]] };
 
@@ -36,17 +36,20 @@ test('on the Moon the same jump stays in the air longer, in proportion to the gr
   assert.ok(Math.abs(moon / earth - 1 / 0.55) < 0.05, `sulla Luna ${moon.toFixed(2)} s contro ${earth.toFixed(2)} s`);
 });
 
-test('the rocket leaves in about half the races, once, between 25 and 75 seconds, the same for the same seed', () => {
+test('the rocket leaves in about two races in three, on lap 1 or 2, lit 70-110 m before the first pilot, the same for the same seed', () => {
   // Race seeds are clock readings (Date.now() in the browser), so the sample is spread like them: neighbouring
   // seeds share their first draw too closely to say anything about the rate.
-  let launches = 0;
+  let launches = 0, first = 0;
   for (let i = 0; i < 400; i += 1) {
     const seed = 1_764_000_000_000 + i * 37_311;
     const plan = rocketPlan(seed);
     assert.deepEqual(rocketPlan(seed), plan, 'stesso seed, stesso lancio');
     if (!plan) continue;
     launches += 1;
-    assert.ok(plan.at >= 25 && plan.at <= 75, `parte a ${plan.at} s`);
+    if (plan.lap === 1) first += 1;
+    assert.ok(plan.lap === 1 || plan.lap === 2, `parte al giro ${plan.lap}`);
+    assert.ok(plan.lead >= 70 && plan.lead <= 110, `parte a ${plan.lead} m`);
   }
-  assert.ok(launches > 140 && launches < 260, `${launches} lanci su 400`);
+  assert.ok(launches > 220 && launches < 300, `${launches} lanci su 400`);
+  assert.ok(first > 40 && first < launches - 100, `${first} al primo giro su ${launches}`);
 });

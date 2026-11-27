@@ -1,10 +1,20 @@
 import { DEFAULT_TRACK } from './track.js';
-import { nextSeed, shuffled } from './random.js';
+import { nextSeed, seededFromText, shuffled } from './random.js';
 import { OBSTACLE_REGROW } from './obstacles.js';
 import { ATTACK_TIME, CRITTER_CALM, KNOCK_TIME, critterPose, knockSide, knockdown, resumeOffset } from './critters.js';
 import { clamp } from './math.js';
 import { specForTrack } from './car-catalog.js';
-import { hazardHits } from './hazards.js';
+import { HAZARD_DEPTH, HAZARD_HEIGHT, hazardHits, hazardStrikesDuring } from './hazards.js';
+import { METEOR_SCORCH, dodgeChance, meteorAhead, meteorDraws, meteorHits, meteorWarnAt } from './meteors.js';
+
+/** Metres ahead an opponent looks for a statue about to strike (more at high speed: at least 1.2 s of road). */
+const STATUE_LOOKAHEAD = 25;
+/**
+ * How often an opponent sees a statue's blow coming and moves over to the free half of the road; the others drive
+ * on and may be swatted. Better drivers on the faster levels. Decided once per statue and lap, from a hash of the
+ * race seed, the racer and the statue: no draw from the race generator, so other circuits are not disturbed.
+ */
+const STATUE_DODGE = Object.freeze({ easy: 0.55, normal: 0.7, fast: 0.8, crazy: 0.88 });
 
 /**
  * How much a slope changes the speed a car aims for: uphill slows, downhill gives a little. A `climber` (the
@@ -231,6 +241,12 @@ export class RaceSimulation {
     this._seed = Number(seed) >>> 0 || 1;
     // The seed the race started from, kept: scenery events that differ race by race (the Moon rocket) read it.
     this.seed = this._seed;
+    // Asteroids (meteors.js), on circuits that have them. `meteors` lists the ones warned, falling or smouldering;
+    // their draws come from the seed, not from `_random`, so a circuit without them replays exactly as before.
+    this.meteorConfig = track.meteors || null;
+    this.meteors = [];
+    this._meteorCount = 0;
+    this._meteorNext = this.meteorConfig ? meteorWarnAt(this.meteorConfig, meteorDraws(this.seed, 0), null) : Infinity;
     this._nextId = 1;
     this._pressed = [false, false];
     this._aimBack = [false, false];
@@ -473,6 +489,7 @@ export class RaceSimulation {
         this._event('finish', { racerId: racer.id, finishTime: racer.finishTime });
       }
     }
+    this._updateMeteors();
     this._updateWeapons(dt);
     this._carCollisions(dt);
     this._updateRanks();
@@ -516,6 +533,15 @@ export class RaceSimulation {
         if (Math.abs(lane - racer._targetLane) > critter.radius + 2.2) continue;
         racer._targetLane = clamp(lane > 0 ? lane - critter.radius - 2.4 : lane + critter.radius + 2.4, -wide, wide);
       }
+      // A warned asteroid ahead: the opponents that decided to dodge it (meteor.dodgers) aim clear of the blast.
+      for (const meteor of this.meteors) {
+        if (meteor.exploded || !meteor.dodgers.includes(racer.id) || this._forward(racer.progress, meteor.distance) > 95) continue;
+        const clear = meteor.radius + 1.6;
+        if (Math.abs(meteor.lane - racer._targetLane) >= clear) continue;
+        const room = this._maxLane - 0.2;
+        const left = meteor.lane + clear, right = meteor.lane - clear;
+        racer._targetLane = left <= room && (Math.abs(left - racer.lane) <= Math.abs(right - racer.lane) || right < -room) ? left : clamp(right, -room, room);
+      }
       // A shortcut bridge ahead: decide once per lap whether to take it, then steer for (or clear of) its entry lane.
       const bridge = racer.section ? null : this.sections.find((candidate) => candidate.optional && this._forward(racer.progress, candidate.from) < 70);
       if (bridge) {
@@ -530,7 +556,46 @@ export class RaceSimulation {
     const waiting = racer.item === 'parachute' && !racer._airborne && racer._useTimer > -12;
     const useItem = !!racer.item && racer._useTimer <= 0 && !waiting;
     if (useItem) racer._useTimer = 3.2 + this._random() * 4;
-    return { steer: clamp((racer._targetLane - racer.lane) * 1.15, -1, 1), useItem };
+    // A statue's blow coming: checked every frame (at speed 25 m go by in about a second), not only when it thinks.
+    const target = this._statueDodge(racer) ?? racer._targetLane;
+    return { steer: clamp((target - racer.lane) * 1.15, -1, 1), useItem };
+  }
+
+  /**
+   * The lane an opponent steers for to get out from under a giant statue (hazards.js), or null. A statue counts
+   * when it is within STATUE_LOOKAHEAD metres (or under the car) and its blow will be on the road while the car is
+   * in its patch at the current speed. Whether the opponent reacts is `_dodgesStatue`.
+   */
+  _statueDodge(racer) {
+    const statues = this.track.hazards;
+    if (!statues?.length || racer.y > HAZARD_HEIGHT) return null;
+    const half = this.trackLength / 2;
+    const speed = Math.max(racer.speed, 6);
+    const look = Math.max(STATUE_LOOKAHEAD, speed * 1.2);
+    for (const hazard of statues) {
+      const ahead = half - this.track.wrap(racer.progress - hazard.distance + half);
+      if (ahead < -HAZARD_DEPTH || ahead > look) continue;
+      const enter = this.time + Math.max(0, ahead - HAZARD_DEPTH) / speed;
+      const leave = this.time + (ahead + HAZARD_DEPTH) / speed;
+      if (!hazardStrikesDuring(hazard, enter - 0.15, leave + 0.15) || !this._dodgesStatue(racer, hazard, ahead)) continue;
+      // The free half, a car's width clear of the blow; a planned lane already there is kept.
+      return hazard.side > 0 ? Math.min(racer._targetLane, hazard.from - 2) : Math.max(racer._targetLane, hazard.to + 2);
+    }
+    return null;
+  }
+
+  /** Whether this opponent reacts to this statue on this pass (see STATUE_DODGE); the same answer all the way past. */
+  _dodgesStatue(racer, hazard, ahead) {
+    const pass = Math.floor((racer.progress + ahead) / this.trackLength);
+    const memo = racer._statueChoice || (racer._statueChoice = { id: '', pass: -1, dodge: false });
+    if (memo.id !== hazard.id || memo.pass !== pass) {
+      const draw = seededFromText(`${this.seed}:${racer.id}:${hazard.id}:${pass}`);
+      draw();
+      memo.id = hazard.id;
+      memo.pass = pass;
+      memo.dodge = draw() < (STATUE_DODGE[this.difficulty] ?? STATUE_DODGE.easy);
+    }
+    return memo.dodge;
   }
 
   /**
@@ -858,6 +923,84 @@ export class RaceSimulation {
         this._event('statue-hit', { racerId: racer.id, hazardId: hazard.id, kind: hazard.kind });
       }
       return;
+    }
+  }
+
+  /**
+   * Asteroids (meteors.js). Every so often one is called down on the road ahead of a racer — a pilot one time in two,
+   * so the children see them — with a warning on the spot; when it lands, cars in the blast are knocked aside and
+   * spun (a shield or a rainbow shrugs it off, a car high in the air flies over), props break and animals tumble.
+   */
+  _updateMeteors() {
+    const config = this.meteorConfig;
+    if (!config) return;
+    if (this.time >= this._meteorNext) this._callMeteor(config);
+    for (const meteor of this.meteors) {
+      if (!meteor.exploded && this.time >= meteor.at) this._meteorImpact(meteor);
+    }
+    if (this.meteors.length && this.time > this.meteors[0].at + METEOR_SCORCH) this.meteors.shift();
+  }
+
+  _callMeteor(config) {
+    const index = this._meteorCount;
+    const draws = meteorDraws(this.seed, index);
+    const warnAt = this._meteorNext;
+    this._meteorCount += 1;
+    this._meteorNext = meteorWarnAt(config, meteorDraws(this.seed, index + 1), warnAt);
+    const running = this.racers.filter((racer) => !racer.finished);
+    if (!running.length) return;
+    const pilots = running.filter((racer) => racer.isPlayer);
+    const pool = pilots.length && draws.human < 0.5 ? pilots : running;
+    const target = pool[Math.min(pool.length - 1, Math.floor(draws.who * pool.length))];
+    const ahead = meteorAhead(config, target.speed, draws.ahead);
+    const distance = this.track.wrap(target.progress + ahead);
+    // Never into a bridge or a loop: the road there is somewhere else.
+    if (this.sections.some((section) => this._forward(section.from - 10, distance) < (section.span ?? 0) + 20)) return;
+    const room = this._maxLane - 0.5;
+    const lane = clamp(target.lane + (draws.lane - 0.5) * 6, -room, room);
+    const dodgers = [];
+    this.racers.forEach((racer, i) => { if (!racer.isPlayer && draws.dodge(i) < dodgeChance(racer._pace)) dodgers.push(racer.id); });
+    const meteor = { id: `meteor-${index + 1}`, index, warnAt, at: warnAt + config.warn, distance, lane, radius: config.radius,
+      targetId: target.id, dodgers, exploded: false };
+    this.meteors.push(meteor);
+    this._event('meteor-warn', { meteorId: meteor.id, targetId: target.id, distance, lane });
+  }
+
+  _meteorImpact(meteor) {
+    meteor.exploded = true;
+    this._event('meteor-impact', { meteorId: meteor.id, distance: meteor.distance, lane: meteor.lane });
+    const half = this.trackLength / 2;
+    for (const racer of this.racers) {
+      if (racer.finished || racer.wrecked > 0 || racer.section) continue;
+      const along = this.track.wrap(racer.progress - meteor.distance + half) - half;
+      if (!meteorHits(meteor, along, racer.lane, racer.y)) continue;
+      if (racer.rainbow > 0) { this._event('rainbow-block', { racerId: racer.id, source: 'meteor' }); continue; }
+      if (racer.immunity > 0) continue;
+      if (racer.shield > 0) {
+        racer.shield = 0;
+        racer.immunity = 1;
+        this._event('shield-hit', { racerId: racer.id, source: 'meteor' });
+        continue;
+      }
+      // Thrown out of the crater, the side it was already on, and spun right round. No damage: it is the place that
+      // is lost, not the car.
+      racer._bumped = 0;
+      const off = Math.abs(racer.lane - meteor.lane);
+      this._shove(racer, { lane: meteor.lane, radius: Math.min(meteor.radius, off + 2.2) - 1.35, soft: false, source: 'meteor' });
+      racer.spinning = SPIN_TIME;
+      racer.immunity = 1;
+      this._event('meteor-hit', { racerId: racer.id, meteorId: meteor.id });
+    }
+    for (const obstacle of this.obstacles) {
+      if (this._close(obstacle.distance, meteor.distance) < meteor.radius + obstacle.radius && Math.abs(obstacle.lane - meteor.lane) < meteor.radius + obstacle.radius) {
+        this._breakObstacle(obstacle, { source: 'meteor' });
+      }
+    }
+    for (const critter of this.critters) {
+      const { lane } = critterPose(critter, this.time);
+      if (Math.hypot(this._close(critter.distance, meteor.distance), lane - meteor.lane) < meteor.radius + critter.radius) {
+        this._knockCritter(critter, { lane: meteor.lane, source: 'meteor' });
+      }
     }
   }
 

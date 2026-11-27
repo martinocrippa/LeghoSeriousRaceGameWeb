@@ -14,6 +14,7 @@ import { effectsMethods } from './render/effects.js';
 import { atmosphereMethods } from './render/atmosphere.js';
 import { menusMethods } from './render/menus.js';
 import { racersMethods } from './render/racers.js';
+import { meteorsMethods } from './render/meteors.js';
 
 export { FLYOVER_SECONDS } from './render/common.js';
 
@@ -230,6 +231,7 @@ export class GameRenderer {
     for (const object of this.effects || []) { this.scene.remove(object); if (object.userData.kind !== 'debris') { object.material.dispose(); object.geometry.dispose(); } }
     this.effects = [];
     this.shake = this.cameras.map(() => 0);
+    this.updateMeteors(null);
   }
 
   prepareRace(race) {
@@ -535,6 +537,7 @@ export class GameRenderer {
     }
     this.updateCritters(race.time, race);
     this.updateHazards(race.time);
+    this.updateMeteors(race);
     if (this.rainbowMaterial) this.rainbowMaterial.color.setHSL((this.clock * 1.4) % 1, 1, 0.5);
     this.updateProjectiles(race);
     this.updateEffects(step);
@@ -607,6 +610,13 @@ export class GameRenderer {
       } else camera.position.lerp(targetPosition, 1 - Math.exp(-step * 7));
       // Camera shake after a hit: a decaying random offset applied only for this frame's render. None when the
       // system asks for reduced motion (main.js sets reduceMotion): the debris and the flash still show the hit.
+      // The scenery can shake the ground too (the Moon rocket lifting off, see kit.quake): felt by a pilot nearby.
+      const quake = this.localScenery?.userData.quake;
+      if (quake?.strength > 0 && this.shake) {
+        const model = this.racerModels.get(racer.id);
+        const near = model ? 1 - Math.hypot(model.root.position.x - quake.x, model.root.position.z - quake.z) / quake.reach : 0;
+        if (near > 0) this.shake[player] = Math.max(this.shake[player], quake.strength * (0.2 + near * 0.45));
+      }
       const shake = this.shake?.[player] || 0;
       const restPosition = _rest.copy(camera.position);
       if (shake > 0) {
@@ -785,4 +795,4 @@ export class GameRenderer {
   }
 }
 
-Object.assign(GameRenderer.prototype, worldMethods, effectsMethods, atmosphereMethods, menusMethods, racersMethods);
+Object.assign(GameRenderer.prototype, worldMethods, effectsMethods, atmosphereMethods, menusMethods, racersMethods, meteorsMethods);

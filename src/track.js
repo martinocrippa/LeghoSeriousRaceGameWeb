@@ -7,6 +7,7 @@ import { compileSections } from './sections.js';
 import { checkObstacles, normalizeObstacle } from './obstacles.js';
 import { checkCritters, normalizeCritter } from './critters.js';
 import { checkHazards, normalizeHazard } from './hazards.js';
+import { normalizeMeteors } from './meteors.js';
 import { boxRow, ramp, pad, solid } from './track-helpers.js';
 import { NOTTE_TRACK } from './tracks/notte.js';
 import { BRUGHERIO_TRACK } from './tracks/brugherio.js';
@@ -95,7 +96,7 @@ export function weatherIndex(theme, lap, laps) {
 }
 
 export function createTrack(definition) {
-  const { id, name, description = '', tagline = '', laps = 3, roadWidth = 14, length, controlPoints, ramps = [], boosts = [], boxes = [], landmarks = [], elevation = [], gates = [], shortcuts = [], loops = [], surfaces = [], bankings = [], obstacles = [], critters = [], hazards = [], gravity = 1, theme = {} } = definition || {};
+  const { id, name, description = '', tagline = '', laps = 3, roadWidth = 14, length, controlPoints, ramps = [], boosts = [], boxes = [], landmarks = [], elevation = [], gates = [], shortcuts = [], loops = [], surfaces = [], bankings = [], obstacles = [], critters = [], hazards = [], meteors = null, gravity = 1, theme = {} } = definition || {};
   const check = (condition, message) => { if (!condition) throw new Error(`Track "${id}": ${message}`); };
   // `gravity`: a share of the Earth's, for circuits off the Earth (the Moon). Jumps last longer, nothing else changes.
   check(Number.isFinite(gravity) && gravity >= 0.3 && gravity <= 1, 'gravity must be between 0.3 and 1');
@@ -269,11 +270,14 @@ export function createTrack(definition) {
   // Giant statues striking across half the road on a beat (see hazards.js).
   const hazardList = hazards.map((item, index) => normalizeHazard(item, index, roadWidth));
   checkHazards(hazardList, { length, ramps, boxes, sections }, (message) => check(false, message));
+  // Asteroids falling on the road (see meteors.js): opt-in, null when the circuit has none.
+  const meteorConfig = normalizeMeteors(meteors, (message) => check(false, message));
   return Object.freeze({
     id, name, description, tagline, laps, roadWidth, length, gravity, theme: fullTheme, controlPoints: points,
     obstacles: obstacleList.map((item) => Object.freeze(item)),
     critters: critterList.map((item) => Object.freeze(item)),
     hazards: hazardList.map((item) => Object.freeze(item)),
+    meteors: meteorConfig,
     ramps: copyItems(ramps, 'ramp'), boosts: copyItems(boosts, 'boost pad'), boxes: copyItems(boxes, 'box'),
     landmarks: landmarks.map(item => ({ ...item })), gates: copyItems(gates, 'gate'),
     elevationBumps: bumps, hasElevation: bumps.length > 0, elevation: elevationAt, slope: slopeAt, headroom: headroomAt, groundHeight,
