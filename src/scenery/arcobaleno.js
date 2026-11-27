@@ -119,13 +119,13 @@ export function build(kit, scene, track, layout) {
     plates.add(instanced);
   });
 
-  // The silo under the hump: a round tower in rainbow bands, its flat roof just under the road at the top.
+  // The silo under the hump: a round tower in bands of the plates' colours, its flat roof just under the road at the top.
   const hump = track.elevationBumps?.find((bump) => bump.kind === 'silos');
   if (hump) {
     const at = hump.distance, top = track.elevation(at);
     const f = track.frame(at);
     const silo = new THREE.Group(); silo.name = 'arcobaleno-silos'; silo.position.set(f.x, 0, f.z); scene.add(silo);
-    const bands = [0xe5203a, 0xff7a1a, 0xf5c518, 0x2f9a55, 0x1f5fd0, 0x7a4ad9];
+    const bands = [0xe5203a, 0xf5c518, 0x2f9a55, 0x1f5fd0, 0xd9c08a, 0xf2f0ea];
     // The bands run right up under the deck: a wider white cap on top read as a disc holding the road up.
     const band = (top - 0.35) / bands.length;
     bands.forEach((colour, i) => cyl(silo, 7.4, band, colour, 0, band * (i + 0.5), 0, 24));
@@ -259,9 +259,10 @@ export function build(kit, scene, track, layout) {
     }
   }
 
-  // Rainbow arches over the road: seven bands, legs well off the tarmac, the top high above the chase camera.
+  // Arches over the road: seven bands, legs well off the tarmac, the top high above the chase camera. Not the
+  // colours of a real rainbow but those of the plates the planet was built on (photo pianeta-arcobaleno.jpg).
   const arches = new THREE.Group(); arches.name = 'arcobaleno-archi'; scene.add(arches);
-  const ARCH_COLOURS = [0xe5203a, 0xff7a1a, 0xf5c518, 0x2f9a55, 0x3ec1e6, 0x1f5fd0, 0x7a4ad9];
+  const ARCH_COLOURS = [0xe5203a, 0xf5c518, 0x2f9a55, 0x1f5fd0, 0xd9c08a, 0x8fb39a, 0xf2f0ea];
   for (const at of [40, 250, 560]) {
     const f = track.frame(at);
     const arch = new THREE.Group();

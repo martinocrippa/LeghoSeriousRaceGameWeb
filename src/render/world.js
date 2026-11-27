@@ -4,6 +4,7 @@
  */
 import { isLocalSceneryReserved, localGroundHoles } from '../local-scenery.js';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { KNOCK_RISE, KNOCK_SLIDE, KNOCK_TIME, livePose } from '../critters.js';
 import { HAZARD_DEPTH, hazardState } from '../hazards.js';
 import { seeded } from '../random.js';
@@ -484,6 +485,10 @@ export const worldMethods = {
       // Local +z faces the road.
       group.rotation.y = Math.atan2(-hazard.side * frame.dz, hazard.side * frame.dx);
       const pivot = buildStatue(group, hazard.kind, parts);
+      // ~45 pieces each, drawn one by one, made Il Pianeta Arcobaleno the slowest circuit: one mesh per colour for
+      // the body and one per colour for the arm instead (about 140 draw calls down to ~30 for the three statues).
+      mergeByMaterial(group, pivot);
+      mergeByMaterial(pivot);
       group.traverse((child) => { child.userData.dynamic = true; });
       this.world.add(group);
       // The patch of road the blow lands on.
@@ -991,6 +996,37 @@ const torsoHalf = (y) => TORSO_BOTTOM + (TORSO_TOP - TORSO_BOTTOM) * (y / TORSO_
  * The geometries and materials of the three statues, made once per circuit and shared by all of them: slices of
  * the trapezoid torso (the torso itself, stripes, ribs, the knight's breastplate), the rounded head, the C hand.
  */
+/**
+ * Merges the direct mesh children of `group` that share a material into one mesh each, in the group's own space
+ * (`skip` stays out: the statue's pivot keeps rotating). Geometries are cloned, since `statueParts` shares them.
+ */
+function mergeByMaterial(group, skip = null) {
+  group.updateMatrix();
+  const sets = new Map();
+  for (const child of group.children) {
+    if (child === skip || !child.isMesh || child.isInstancedMesh || Array.isArray(child.material) || child.children.length) continue;
+    const key = `${child.material.uuid}:${Object.keys(child.geometry.attributes).sort().join(',')}`;
+    if (!sets.has(key)) sets.set(key, []);
+    sets.get(key).push(child);
+  }
+  for (const meshes of sets.values()) {
+    if (meshes.length < 2) continue;
+    const geometries = meshes.map((child) => {
+      child.updateMatrix();
+      const geometry = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone();
+      return geometry.applyMatrix4(child.matrix);
+    });
+    const geometry = mergeGeometries(geometries, false);
+    geometries.forEach((entry) => entry.dispose());
+    if (!geometry) continue;
+    const merged = new THREE.Mesh(geometry, meshes[0].material);
+    merged.castShadow = meshes.some((child) => child.castShadow);
+    merged.receiveShadow = meshes.some((child) => child.receiveShadow);
+    group.add(merged);
+    meshes.forEach((child) => child.removeFromParent());
+  }
+}
+
 function statueParts() {
   const geometries = new Map(), materials = new Map();
   const shared = (key, make) => {
