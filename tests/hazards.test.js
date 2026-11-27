@@ -55,3 +55,38 @@ test('in a race a car under the blow is knocked out of it, slowed, and keeps all
   assert.equal(racer.damage, 0, 'nessun danno');
   assert.ok(race.events.some((e) => e.type === 'statue-hit'));
 });
+
+/** A racer parked under the first statue of the Rainbow Planet at the middle of its blow. */
+function underTheBlow(extra = {}) {
+  const track = getTrack('arcobaleno');
+  const race = new RaceSimulation({ track, opponents: 0, seed: 7 });
+  const [h] = track.hazards;
+  const racer = race.racers[0];
+  race.countdown = 0;
+  race.time = h.period - h.strike / 2 - h.offset;
+  Object.assign(racer, { progress: h.distance, lane: h.side * 4, speed: 20, ...extra });
+  return { race, racer, h };
+}
+
+test('a shield takes the blow instead of the car, and a rainbow car is not touched at all', () => {
+  const shielded = underTheBlow({ shield: 5, immunity: 0 });
+  shielded.race._hitHazards(shielded.racer);
+  assert.equal(shielded.racer.shield, 0, 'lo scudo se ne va');
+  assert.equal(shielded.racer.speed, 20, 'la macchina non rallenta');
+  assert.equal(shielded.racer.lane, shielded.h.side * 4, 'e non viene spostata');
+  assert.ok(shielded.race.events.some((e) => e.type === 'shield-hit' && e.source === shielded.h.kind));
+  assert.ok(!shielded.race.events.some((e) => e.type === 'statue-hit'));
+
+  const rainbow = underTheBlow({ rainbow: 4 });
+  rainbow.race._hitHazards(rainbow.racer);
+  assert.equal(rainbow.racer.speed, 20);
+  assert.equal(rainbow.racer.lane, rainbow.h.side * 4);
+  assert.ok(!rainbow.race.events.some((e) => e.type === 'statue-hit' || e.type === 'shield-hit'));
+});
+
+test('a car flying over the statue is not swatted', () => {
+  const { race, racer } = underTheBlow({ y: 3, _airborne: true });
+  race._hitHazards(racer);
+  assert.equal(racer.speed, 20);
+  assert.ok(!race.events.some((e) => e.type === 'statue-hit'));
+});

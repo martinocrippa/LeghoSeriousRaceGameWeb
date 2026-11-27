@@ -1078,7 +1078,7 @@ export class RaceSimulation {
   _flyProjectile(projectile, previous, speed, dt) {
     if (projectile._airborne) {
       projectile.y += projectile._verticalVelocity * dt;
-      projectile._verticalVelocity -= 22 * dt;
+      projectile._verticalVelocity -= GRAVITY * (this.track.gravity ?? 1) * dt;
       const ground = this._rampHeight(projectile.distance, projectile.lane) + PROJECTILE_HEIGHT;
       if (projectile.y <= ground) { projectile.y = ground; projectile._airborne = false; projectile._verticalVelocity = 0; }
       return;

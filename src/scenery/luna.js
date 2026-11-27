@@ -16,6 +16,8 @@ export const RESERVED = { razzo: 30, torre: 26, cratere: 44, rocce: 30, parabola
 /** Whether and when the rocket leaves in the race started from `seed`: null, or `{ at }` in seconds of race time. */
 export function rocketPlan(seed) {
   const random = seeded(((Number(seed) >>> 0) ^ 0x2f6b1d3a) >>> 0);
+  // The LCG's first draws barely move between neighbouring seeds (cup.js does the same).
+  random(); random();
   if (random() < 0.5) return null;
   return { at: 25 + random() * 50 };
 }
@@ -229,6 +231,9 @@ export function build(kit, scene, track, layout) {
   comet.visible = false;
   kit.dynamic(comet);
   const COMET_EVERY = 14, COMET_FLIGHT = 4.5;
+  // The line of the current comet, worked out once per pass instead of on every frame.
+  const cometFrom = new THREE.Vector3(), cometTo = new THREE.Vector3();
+  let cometNumber = -1;
 
   let plan = null, planSeed = null;
   const pad = rocket ? rocket.position.clone() : null;
@@ -244,12 +249,15 @@ export function build(kit, scene, track, layout) {
     const n = Math.floor(clock / COMET_EVERY), t = clock - n * COMET_EVERY;
     comet.visible = t < COMET_FLIGHT;
     if (comet.visible) {
-      const pick = seeded(n * 7919 + 13);
-      const a = pick() * Math.PI * 2, height = 230 + pick() * 90, span = 520;
-      const from = new THREE.Vector3(cx + Math.cos(a) * span / 2, height, cz + Math.sin(a) * span / 2);
-      const to = new THREE.Vector3(cx - Math.cos(a + 0.6) * span / 2, height - 60, cz - Math.sin(a + 0.6) * span / 2);
-      comet.position.lerpVectors(from, to, t / COMET_FLIGHT);
-      comet.lookAt(to);
+      if (n !== cometNumber) {
+        cometNumber = n;
+        const pick = seeded(n * 7919 + 13);
+        const a = pick() * Math.PI * 2, height = 230 + pick() * 90, span = 520;
+        cometFrom.set(cx + Math.cos(a) * span / 2, height, cz + Math.sin(a) * span / 2);
+        cometTo.set(cx - Math.cos(a + 0.6) * span / 2, height - 60, cz - Math.sin(a + 0.6) * span / 2);
+      }
+      comet.position.lerpVectors(cometFrom, cometTo, t / COMET_FLIGHT);
+      comet.lookAt(cometTo);
     }
 
     if (!rocket) return;

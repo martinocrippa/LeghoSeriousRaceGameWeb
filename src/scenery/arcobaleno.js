@@ -76,10 +76,11 @@ export function build(kit, scene, track, layout) {
   const road = track.points(240);
   const clearOfRoad = ([x, z]) => road.every((p) => Math.hypot(p.x - x, p.z - z) > track.roadWidth / 2 + 3);
   const studList = studs.filter(clearOfRoad);
+  const studGeo = new THREE.CylinderGeometry(1.3, 1.3, 0.6, 12);
   PLATES.forEach((colour, c) => {
     const mine = studList.filter((s) => s[2] === c);
     if (!mine.length) return;
-    const instanced = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.3, 1.3, 0.6, 12), kit.mat(colour), mine.length);
+    const instanced = new THREE.InstancedMesh(studGeo, kit.mat(colour), mine.length);
     mine.forEach(([x, z], i) => { dummy.position.set(x, 0.4, z); dummy.updateMatrix(); instanced.setMatrixAt(i, dummy.matrix); });
     plates.add(instanced);
   });
@@ -298,10 +299,11 @@ export function build(kit, scene, track, layout) {
   const muzzle = new THREE.Vector3(), from = new THREE.Vector3(), to = new THREE.Vector3(), mid = new THREE.Vector3();
   const CONFETTI_EVERY = 9;
 
+  const open = new Map();
   kit.animate((clock) => {
     // Jaws: a lazy chomp all the time, wide open when a bird is about to fly out or about to fly in, and snapped
-    // shut the moment one arrives.
-    const open = new Map(monsters.map((m) => [m, 0.12 + Math.max(0, Math.sin(clock * 1.3 + m.phase)) * 0.18]));
+    // shut the moment one arrives. One map, refilled every frame.
+    for (const m of monsters) open.set(m, 0.12 + Math.max(0, Math.sin(clock * 1.3 + m.phase)) * 0.18);
     for (const route of routes) {
       const p = (((clock + route.offset) % ROUTE_TIME) + ROUTE_TIME) % ROUTE_TIME / ROUTE_TIME;
       if (p < 0.18) open.set(route.from, Math.max(open.get(route.from), 0.75 * Math.sin((p / 0.18) * Math.PI)));

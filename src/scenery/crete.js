@@ -4,6 +4,7 @@
  * brick abbey of Monte Oliveto Maggiore and a gigantic Monte Amiata on the horizon. The animals come from the kit.
  */
 import * as THREE from 'three';
+import { seeded } from '../random.js';
 
 export const streetHouses = 0;
 export const RESERVED = { amiata: 270, casale: 34, calanchi: 40, biancane: 34, abbazia: 46 };
@@ -11,8 +12,7 @@ export const RESERVED = { amiata: 270, casale: 34, calanchi: 40, biancane: 34, a
 export function build(kit, scene, track, layout) {
   const { box, cyl, cone, mesh, cream, glass } = kit;
   const stone = 0xd8c39a, clay = 0xb9b3a4, clayDark = 0xa39d8f, clayLight = 0xcfc8b6, brick = 0xa8523a, tile = 0x8f4b35, wood = 0x6b4a2f;
-  let seed = 1977;
-  const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const random = seeded(1977);
 
   // --- Landmark builders (local frame: +z faces the road) --------------------------------------------
   function amiata(p) {

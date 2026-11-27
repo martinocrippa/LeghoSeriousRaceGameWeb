@@ -4,6 +4,7 @@
  * smokestack and the red-and-white Monza stadium. Toy caricatures; placements are fictional.
  */
 import * as THREE from 'three';
+import { seeded } from '../random.js';
 
 export const streetHouses = 18;
 export const RESERVED = { porta: 30, sopraelevata: 30, industrial: 44, stadiomonza: 46 };
@@ -78,8 +79,7 @@ export function build(kit, scene, track, layout) {
   // --- Parco di Monza: dense woods on both sides between the gate and the end of the banking, wall pieces outside ---
   const road = track.points(400);
   const clearOfLandmarks = (x, z) => layout.landmarks.every((l) => Math.hypot(l.x - x, l.z - z) > (RESERVED[l.kind] || 23) + 2);
-  let seed = 5;
-  const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const random = seeded(5);
   for (let d = 262; d <= 430; d += 5.5) {
     for (const side of [-1, 1]) {
       const lane = side * (track.roadWidth / 2 + 10 + random() * 12);

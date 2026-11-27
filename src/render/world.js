@@ -5,8 +5,9 @@
 import { isLocalSceneryReserved, localGroundHoles } from '../local-scenery.js';
 import * as THREE from 'three';
 import { KNOCK_RISE, KNOCK_SLIDE, KNOCK_TIME, livePose } from '../critters.js';
-import { hazardState } from '../hazards.js';
-import { ROAD_Y, GROUND_REACH, SURFACE_COLORS, cobbleTexture, material, easeOutBack, mesh, worldPoint, alignToRoad, poseQuaternion, sectionStrip, sectionTube, strut, heightfield, seededRandom, checkerTexture, textTexture, ribbon } from './common.js';
+import { HAZARD_DEPTH, hazardState } from '../hazards.js';
+import { seeded } from '../random.js';
+import { ROAD_Y, GROUND_REACH, SURFACE_COLORS, cobbleTexture, material, easeOutBack, mesh, worldPoint, alignToRoad, poseQuaternion, sectionStrip, sectionTube, strut, heightfield, checkerTexture, textTexture, ribbon } from './common.js';
 
 export const worldMethods = {
   buildTrack(track) {
@@ -463,12 +464,6 @@ export const worldMethods = {
   },
 
   /**
-   * Walks every animal to where `time` puts it. During a race that is the race clock, and an animal sitting on a
-   * car is drawn on that car's roof, stamping, until it jumps back down to its walk. One bowled over by a shot
-   * barrel-rolls to the verge, lies on its side kicking its legs, then pops back up (see `poseKnockedCritter`).
-   * The race's own copy of the animal is used when there is one: getting back up shifts its walk clock.
-   */
-  /**
    * The giant statues (track.hazards, see hazards.js): minifigures eight metres tall at the roadside, each with its
    * weapon on a pivot at the shoulder. Drawn from the circuit's own data and moved by hazardState on the race clock,
    * like the animals, so the halberd you see coming down is the one that knocks you aside. The strip of road it
@@ -493,8 +488,7 @@ export const worldMethods = {
       mesh(new THREE.BoxGeometry(1.3, 0.5, 2.2), grey, group, 0, 0.25, 0);                    // the plinth
       for (const side of [-1, 1]) mesh(new THREE.BoxGeometry(1.1, 2.6, 1.4), legs, group, side * 0.62, 1.8, 0);
       mesh(new THREE.BoxGeometry(2.6, 0.5, 1.4), legs, group, 0, 3.3, 0);
-      const chest = mesh(new THREE.BoxGeometry(2.6, 2.6, 1.3), torso, group, 0, 4.85, 0);
-      chest.scale.set(1, 1, 1);
+      mesh(new THREE.BoxGeometry(2.6, 2.6, 1.3), torso, group, 0, 4.85, 0);
       mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.6, 14), skin, group, 0, 7, 0);
       for (const side of [-1, 1]) mesh(new THREE.SphereGeometry(0.14, 6, 5), dark, group, side * 0.35, 7.2, 0.9).castShadow = false;
       if (hazard.kind === 'halberd') {
@@ -521,8 +515,7 @@ export const worldMethods = {
       // The weapon lies along the pivot's +y: raised it points up, brought down it lands on the road.
       if (hazard.kind === 'halberd') {
         mesh(new THREE.CylinderGeometry(0.16, 0.16, 12.8, 8), tint(0x6b4a2e), pivot, 0, 6.4, 0);
-        const blade = mesh(new THREE.BoxGeometry(0.25, 3, 2.2), grey, pivot, 0, 11.3, -0.8);
-        blade.castShadow = true;
+        mesh(new THREE.BoxGeometry(0.25, 3, 2.2), grey, pivot, 0, 11.3, -0.8);
         mesh(new THREE.ConeGeometry(0.35, 1.6, 6), grey, pivot, 0, 13.6, 0);
       } else if (hazard.kind === 'spear') {
         mesh(new THREE.CylinderGeometry(0.18, 0.18, 12.4, 8), tint(0x8a5a2e), pivot, 0, 6.2, 0);
@@ -535,7 +528,7 @@ export const worldMethods = {
       group.traverse((child) => { child.userData.dynamic = true; });
       this.world.add(group);
       // The patch of road the blow lands on.
-      const zone = ribbon(track, hazard.distance - 2.4, 4.8, hazard.to - hazard.from, (hazard.from + hazard.to) / 2, ROAD_Y + 0.03, warn, 6);
+      const zone = ribbon(track, hazard.distance - HAZARD_DEPTH, HAZARD_DEPTH * 2, hazard.to - hazard.from, (hazard.from + hazard.to) / 2, ROAD_Y + 0.03, warn, 6);
       zone.receiveShadow = false;
       this.world.add(zone);
       // Angles about the shoulder: raised at rest, and down so the business end lands on the far side of the
@@ -558,10 +551,20 @@ export const worldMethods = {
     }
   },
 
+  /**
+   * Walks every animal to where `time` puts it. During a race that is the race clock, and an animal sitting on a
+   * car is drawn on that car's roof, stamping, until it jumps back down to its walk. One bowled over by a shot
+   * barrel-rolls to the verge, lies on its side kicking its legs, then pops back up (see `poseKnockedCritter`).
+   * The race's own copy of the animal is used when there is one: getting back up shifts its walk clock.
+   */
   updateCritters(time, race) {
     const models = this.world?.userData.critters;
     if (!models?.size) return;
-    const state = race?.critters ? new Map(race.critters.map((critter) => [critter.id, critter])) : null;
+    // The race's copies by id, built once per race rather than on every frame (race.critters never changes identity).
+    if (race?.critters && this._critterLookup?.list !== race.critters) {
+      this._critterLookup = { list: race.critters, byId: new Map(race.critters.map((critter) => [critter.id, critter])) };
+    }
+    const state = race?.critters ? this._critterLookup.byId : null;
     for (const model of models.values()) {
       const { group, legs, critter } = model;
       const live = state?.get(critter.id) || critter;
@@ -777,7 +780,7 @@ export const worldMethods = {
 
   buildScenery(track) {
     const { theme, length, roadWidth } = track;
-    const random = seededRandom(4281);
+    const random = seeded(4281);
     // Ground: one big plane, with round holes where the local scenery digs a pit (the quarry lake of Parco Increa).
     const holes = localGroundHoles(track);
     let groundGeometry;
