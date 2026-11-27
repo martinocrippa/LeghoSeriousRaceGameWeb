@@ -9,6 +9,7 @@
  * circuit data (`critters`), drawn by the renderer, because the race has to know where they are.
  */
 import * as THREE from 'three';
+import { seeded } from '../random.js';
 
 export const streetHouses = 8;
 export const RESERVED = { tangenziale: 38, cascina: 30, quagliodromo: 26, anfiteatro: 22, lago: 24 };
@@ -36,8 +37,7 @@ export function isReserved(track, layout, x, z) {
 export function build(kit, scene, track, layout) {
   const { box, cyl, cone, mesh, cream, glass } = kit;
   const earth = 0x4a3a2c, darkEarth = 0x3b2d22, brick = 0xa8623f, roofTile = 0x8f4b35, wood = 0x8a6238, concrete = 0xb5afa4, grassDawn = 0x6f8a3a;
-  let seed = 31;
-  const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const random = seeded(31);
   const animated = [];
 
   // --- Landmark builders (local frame: +z faces the road) -------------------------------------------

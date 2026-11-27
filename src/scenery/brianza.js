@@ -4,6 +4,7 @@
  * Toy caricatures; placements are fictional.
  */
 import * as THREE from 'three';
+import { seeded } from '../random.js';
 
 export const streetHouses = 8;
 export const RESERVED = { montevecchia: 72, villascaccabarozzi: 30, chiesa: 26, villaborromeo: 40, vigneti: 40 };
@@ -11,8 +12,7 @@ export const RESERVED = { montevecchia: 72, villascaccabarozzi: 30, chiesa: 26, 
 const hillCache = new WeakMap();
 function hillLayout(track, layout) {
   if (hillCache.has(track)) return hillCache.get(track);
-  let seed = 4242;
-  const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const random = seeded(4242);
   const road = track.points(360);
   const hills = [];
   const { bounds } = track;
@@ -125,8 +125,7 @@ export function build(kit, scene, track, layout) {
   const skyline = new THREE.Group();
   skyline.name = 'prealpi';
   scene.add(skyline);
-  let ridgeSeed = 707;
-  const ridgeRandom = () => { ridgeSeed = (Math.imul(ridgeSeed, 1664525) + 1013904223) >>> 0; return ridgeSeed / 4294967296; };
+  const ridgeRandom = seeded(707);
   for (let ring = 0; ring < 2; ring += 1) {
     const radius = 430 + ring * 120, shade = ring ? 0x121a2c : 0x1a2740;
     for (let i = 0; i < 22; i += 1) {
@@ -146,8 +145,7 @@ export function build(kit, scene, track, layout) {
   // Fireflies drifting over the verges.
   const fireflyMaterial = new THREE.MeshBasicMaterial({ color: 0xd9ff7a });
   const road = track.points(120);
-  let seed = 99;
-  const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const random = seeded(99);
   for (let i = 0; i < 40; i++) {
     const p = road[Math.floor(random() * road.length)];
     const lane = (random() < 0.5 ? -1 : 1) * (track.roadWidth / 2 + 4 + random() * 10);

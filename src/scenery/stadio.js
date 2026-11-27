@@ -5,6 +5,7 @@
  * Landmark local frame: +z points toward the road (the road centre line is at local z = +30, along local x).
  */
 import * as THREE from 'three';
+import { seeded } from '../random.js';
 
 export const streetHouses = 16;
 export const RESERVED = { arena: 40 };
@@ -85,8 +86,7 @@ export function build(kit, scene, track, layout) {
     const geometry = new THREE.BoxGeometry(0.9, 1.35, 0.7);
     const palettes = [[blue, 0.46], [black, 0.4], [white, 0.09], [0xff7a12, 0.05]];
     const seats = [];
-    let seed = 77;
-    const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    const random = seeded(77);
     for (const t of stands) {
       const alongX = t.facing === 1 || t.facing === -1;
       const count = Math.floor((alongX ? t.w : t.d) / 1.35) - 1;

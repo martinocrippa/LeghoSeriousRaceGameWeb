@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sectionAt, sectionFraction } from '../sections.js';
 import { PILOT_COLOR_NUMBERS } from '../pilots.js';
+import { seeded } from '../random.js';
 
 export const ROAD_Y = 0.18;
 /** How much faster the scenery moves in the aerial preview than during a race. */
@@ -59,8 +60,7 @@ export function cobbleTexture() {
   context.fillStyle = '#4b4842';
   context.fillRect(0, 0, size, size);
   const rows = 8, columns = 8, w = size / columns, h = size / rows;
-  let seed = 7;
-  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const random = seeded(7);
   for (let row = 0; row < rows; row += 1) {
     for (let column = 0; column < columns; column += 1) {
       const x = column * w + (row % 2 ? w / 2 : 0), y = row * h;
@@ -236,14 +236,6 @@ export function heightfield(track, mat) {
   result.receiveShadow = true;
   result.castShadow = false;
   return result;
-}
-
-export function seededRandom(seed) {
-  let state = seed;
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 4294967296;
-  };
 }
 
 export function setShadows(object) {

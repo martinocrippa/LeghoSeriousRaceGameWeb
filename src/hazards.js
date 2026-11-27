@@ -28,9 +28,9 @@ export function normalizeHazard(item, index, roadWidth) {
   return {
     id: typeof item?.id === 'string' && item.id ? item.id : `hazard-${index}`,
     kind, side,
-    distance: item.distance,
+    distance: item?.distance,
     period: preset.period, windup: preset.windup, strike: preset.strike,
-    offset: Number.isFinite(item.offset) ? item.offset : 0,
+    offset: Number.isFinite(item?.offset) ? item.offset : 0,
     // The lanes the blow covers: from the kerb on its side to `reach` metres in.
     from: side > 0 ? edge - preset.reach : -edge - 0.5,
     to: side > 0 ? edge + 0.5 : -edge + preset.reach,
