@@ -518,7 +518,7 @@ kbd { font-family: var(--font-ui); display: inline-block; background: var(--bg-2
   .car-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
   .track-picker { grid-template-columns: 1fr; overflow: visible; }
   .track-params { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .screen-foot { flex-wrap: wrap; justify-content: center; }
+  .screen-foot { flex-wrap: wrap; justify-content: center; position: sticky; bottom: 0; z-index: 5; background: linear-gradient(var(--bar), var(--bar)), var(--bg); }
   .start-button { font-size: 17px; padding: 14px 24px; }
   .huds { top: 66px; }
   .player-hud { margin: 0 14px; padding: 10px; gap: var(--s2); max-width: calc(100% - 28px); }
@@ -562,11 +562,19 @@ kbd { font-family: var(--font-ui); display: inline-block; background: var(--bg-2
   .parts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .binding-row { flex-direction: column; align-items: stretch; }
   .binding-key { max-width: none; }
+  .screen-foot { flex-wrap: nowrap; gap: 8px; padding: 8px 10px; }
+  .screen-foot .back-button { padding: 10px; font-size: 12px; letter-spacing: 0; white-space: nowrap; }
+  .screen-foot .start-button { font-size: 14px; padding: 12px; letter-spacing: 0; white-space: nowrap; min-width: 0; }
   .touch-controls { left: 14px; right: 14px; gap: var(--s4); bottom: 38px; }
   .touch-player button { width: 48px; height: 50px; font-size: 24px; }
   .touch-controls.two-players button { width: 38px; height: 44px; font-size: 20px; }
   .map-panel { transform: translateX(-50%) scale(.6); }
   .race-screen:not(.split-race) .map-panel { transform: scale(.6); }
+}
+/* Phone held sideways: little height, so the pilot card shrinks and leaves the road visible. */
+@media (max-height: 500px) {
+  .huds { top: 12px; }
+  .player-hud { zoom: .72; }
 }
 @media (pointer: coarse) { .touch-controls { display: grid; } .race-key-hint { display: none; } .map-panel { bottom: 120px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
