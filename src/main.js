@@ -108,6 +108,9 @@ lightQuery?.addEventListener?.('change', () => { if (!themeChoice) applyTheme(sy
 // One source for the pilots' colours: CSS (--p1/--p2), minimap and the 3D marker all follow pilots.js.
 PILOT_COLORS.forEach((color, i) => document.documentElement.style.setProperty(`--p${i + 1}`, color));
 // Graphics profile: saved choice, else medium (light on touch devices); a race that stays under 50 fps steps down once.
+// A phone (touch screen whose short side is under 600 px; tablets start at ~740) is too small for two
+// pilots sharing it: there the PILOTI row is hidden and the game stays at one pilot.
+const isPhone = () => !!window.matchMedia?.('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 600; // window.: main.js has its own `screen`
 let quality = loadQuality(safeStorage, { coarsePointer: !!window.matchMedia?.('(pointer: coarse)').matches });
 const frameMonitor = createFrameMonitor();
 const audio = createAudio({ storage: safeStorage });
@@ -135,7 +138,7 @@ $('#app').innerHTML = `
     <section id="screen-mode" class="screen screen-mode" data-screen-id="mode" hidden aria-label="Scelta della modalità">
       ${screenBar(1,'COME SI CORRE?')}
       <div class="screen-body mode-body">
-        <div class="option-row"><span class="option-label">PILOTI</span><div class="segmented" role="group" aria-label="Numero di piloti"><button class="mode active" data-players="1" aria-pressed="true">${icon('person',20)} 1 PILOTA</button><button class="mode" data-players="2" aria-pressed="false">${icon('people',22)} 2 PILOTI</button></div></div>
+        <div class="option-row" id="players-row"><span class="option-label">PILOTI</span><div class="segmented" role="group" aria-label="Numero di piloti"><button class="mode active" data-players="1" aria-pressed="true">${icon('person',20)} 1 PILOTA</button><button class="mode" data-players="2" aria-pressed="false">${icon('people',22)} 2 PILOTI</button></div></div>
         <div class="mode-grid" role="group" aria-label="Modalità di gioco">
           <button class="mode-card active primary-focus" data-mode="single" aria-pressed="true"><span class="mode-emoji">🏁</span><b>GARA SINGOLA</b><small>Una pista, fino a sei bolidi e casse piene di bonus. Si vince o si perde.</small></button>
           <button class="mode-card" data-mode="cup" aria-pressed="false"><span class="mode-emoji">🏆</span><b>CAMPIONATO</b><small>Cinque piste a sorpresa, punti 10/7/5/3/2/1, classifica e podio finale.</small></button>
@@ -512,6 +515,9 @@ function updateAttractCar() {
 
 /* ---------- Modalità ---------- */
 function renderModeScreen() {
+  const phone = isPhone();
+  $('#players-row').hidden = phone;
+  if (phone && players === 2) { players = 1; activePilot = 0; $('#pilot-picker').hidden = true; }
   document.querySelectorAll('[data-players]').forEach(x => { const on = Number(x.dataset.players) === players; x.classList.toggle('active',on); x.setAttribute('aria-pressed',on); });
   document.querySelectorAll('[data-mode]').forEach(x => { const on = x.dataset.mode === mode; x.classList.toggle('active',on); x.classList.toggle('primary-focus',on); x.setAttribute('aria-pressed',on); });
   document.querySelectorAll('[data-difficulty]').forEach(x => { const on = x.dataset.difficulty === difficulty; x.classList.toggle('active',on); x.setAttribute('aria-pressed',on); });
