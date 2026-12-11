@@ -205,38 +205,54 @@ export const racersMethods = {
       active.add(item.id);
       let object = this.projectileModels.get(item.id);
       if (!object) {
+        // The pieces are made once and shared (userData.shared, so disposeObject leaves them): the machine gun alone
+        // fires five candies a second, and each one used to build and throw away its own geometries and materials.
+        const parts = (this.projectileParts ||= new Map());
+        const keep = (map, key, make) => {
+          let part = map.get(key);
+          if (!part) { part = make(); part.userData.shared = true; map.set(key, part); }
+          return part;
+        };
+        const kept = (key, make) => keep(parts, key, make);
+        // Geometries by class and size: one map per class, since a minified class name can't be trusted as a key.
+        const shapes = (this.projectileShapes ||= new Map());
+        const shape = (Kind, ...args) => {
+          if (!shapes.has(Kind)) shapes.set(Kind, new Map());
+          return keep(shapes.get(Kind), args.join(','), () => new Kind(...args));
+        };
+        const paint = (color, extra = {}) => kept(`${color} ${JSON.stringify(extra)}`, () => material(color, extra));
         object = new THREE.Group();
         if (item.type === 'bomb') {
-          mesh(new THREE.SphereGeometry(0.56, 12, 8), material(0x45415d), object, 0, 0.48, 0);
-          mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.38, 5), material(0xffe197), object, 0, 1.1, 0);
-          mesh(new THREE.IcosahedronGeometry(0.16, 0), material(0xff9e3a, { emissive: 0xff6900, emissiveIntensity: 1 }), object, 0, 1.3, 0);
+          mesh(shape(THREE.SphereGeometry, 0.56, 12, 8), paint(0x45415d), object, 0, 0.48, 0);
+          mesh(shape(THREE.CylinderGeometry, 0.07, 0.07, 0.38, 5), paint(0xffe197), object, 0, 1.1, 0);
+          mesh(shape(THREE.IcosahedronGeometry, 0.16, 0), paint(0xff9e3a, { emissive: 0xff6900, emissiveIntensity: 1 }), object, 0, 1.3, 0);
         } else if (item.type === 'jelly') {
           // A lime-green translucent blob waiting on the road; it wobbles until somebody drives into it.
-          const blob = mesh(new THREE.SphereGeometry(0.9, 12, 8),
-            new THREE.MeshStandardMaterial({ color: JELLY_COLOR, emissive: 0x2fd36f, emissiveIntensity: 0.35, transparent: true, opacity: 0.75, roughness: 0.3 }), object, 0, 0.42, 0);
+          const blob = mesh(shape(THREE.SphereGeometry, 0.9, 12, 8),
+            kept('jelly', () => new THREE.MeshStandardMaterial({ color: JELLY_COLOR, emissive: 0x2fd36f, emissiveIntensity: 0.35, transparent: true, opacity: 0.75, roughness: 0.3 })), object, 0, 0.42, 0);
           blob.scale.y = 0.45;
           blob.castShadow = false;
           object.userData.jelly = blob;
         } else if (item.type === 'oil') {
           // A flat black slick with a shine on it, lying across the tarmac until it dries.
-          const slick = mesh(new THREE.CircleGeometry(1.5, 18),
-            new THREE.MeshStandardMaterial({ color: 0x1b1d22, roughness: 0.15, metalness: 0.35, transparent: true, opacity: 0.85 }), object, 0, 0.03, 0);
+          const slick = mesh(shape(THREE.CircleGeometry, 1.5, 18),
+            kept('oil', () => new THREE.MeshStandardMaterial({ color: 0x1b1d22, roughness: 0.15, metalness: 0.35, transparent: true, opacity: 0.85 })), object, 0, 0.03, 0);
           slick.rotation.x = -Math.PI / 2;
           slick.scale.set(1, 1.35, 1);
           slick.castShadow = false;
-          const sheen = mesh(new THREE.CircleGeometry(0.85, 14),
-            new THREE.MeshBasicMaterial({ color: 0x4a6f8a, transparent: true, opacity: 0.35, depthWrite: false }), object, 0.3, 0.05, -0.2);
+          const sheen = mesh(shape(THREE.CircleGeometry, 0.85, 14),
+            kept('sheen', () => new THREE.MeshBasicMaterial({ color: 0x4a6f8a, transparent: true, opacity: 0.35, depthWrite: false })), object, 0.3, 0.05, -0.2);
           sheen.rotation.x = -Math.PI / 2;
           sheen.castShadow = false;
           object.userData.oil = slick;
         } else if (item.type === 'fountain') {
           // A firework fountain planted on the tarmac: a cone that spits a jet of sparks straight up.
-          mesh(new THREE.ConeGeometry(0.55, 0.9, 10), material(0xe5203a), object, 0, 0.45, 0);
-          mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.3, 6), material(0xf4f0e2), object, 0, 1.02, 0);
+          mesh(shape(THREE.ConeGeometry, 0.55, 0.9, 10), paint(0xe5203a), object, 0, 0.45, 0);
+          mesh(shape(THREE.CylinderGeometry, 0.1, 0.1, 0.3, 6), paint(0xf4f0e2), object, 0, 1.02, 0);
           const sparks = new THREE.Group();
           for (let i = 0; i < 14; i += 1) {
-            const spark = mesh(new THREE.IcosahedronGeometry(0.15, 0),
-              material(i % 2 ? 0xffd74a : 0xff8a1e, { emissive: i % 2 ? 0xffb200 : 0xff5a00, emissiveIntensity: 1.1 }), sparks);
+            const spark = mesh(shape(THREE.IcosahedronGeometry, 0.15, 0),
+              paint(i % 2 ? 0xffd74a : 0xff8a1e, { emissive: i % 2 ? 0xffb200 : 0xff5a00, emissiveIntensity: 1.1 }), sparks);
             spark.castShadow = false;
             spark.userData.phase = i / 14;
           }
@@ -245,10 +261,10 @@ export const racersMethods = {
         } else if (item.type === 'spin') {
           // A catherine wheel: a disc of coloured spokes rolling across the road.
           const wheel = new THREE.Group();
-          mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.18, 10), material(0xf4f0e2), wheel, 0, 0, 0).rotation.z = Math.PI / 2;
+          mesh(shape(THREE.CylinderGeometry, 0.26, 0.26, 0.18, 10), paint(0xf4f0e2), wheel, 0, 0, 0).rotation.z = Math.PI / 2;
           for (let i = 0; i < 6; i += 1) {
-            const spoke = mesh(new THREE.BoxGeometry(0.12, 0.9, 0.12),
-              material(i % 2 ? 0xe5203a : 0xffd74a, { emissive: i % 2 ? 0xa01020 : 0xffa300, emissiveIntensity: 0.9 }), wheel, 0, 0, 0);
+            const spoke = mesh(shape(THREE.BoxGeometry, 0.12, 0.9, 0.12),
+              paint(i % 2 ? 0xe5203a : 0xffd74a, { emissive: i % 2 ? 0xa01020 : 0xffa300, emissiveIntensity: 0.9 }), wheel, 0, 0, 0);
             spoke.rotation.x = (i / 6) * Math.PI;
             spoke.castShadow = false;
           }
@@ -259,20 +275,20 @@ export const racersMethods = {
           // A cone of ice cream flying nose first: the wafer at the back, three scoops and a cherry. Half again as
           // big as it looks sensible on paper — at 50 m/s anything smaller is a speck.
           object.scale.setScalar(1.6);
-          const cone = mesh(new THREE.ConeGeometry(0.3, 0.9, 9), material(0xe0b56a), object, 0, 0.3, -0.35);
+          const cone = mesh(shape(THREE.ConeGeometry, 0.3, 0.9, 9), paint(0xe0b56a), object, 0, 0.3, -0.35);
           cone.rotation.x = -Math.PI / 2;
           for (const [i, color] of [0xfff1e0, 0xf7a8c0, 0x8fd9a8].entries()) {
-            mesh(new THREE.SphereGeometry(0.27 - i * 0.03, 9, 7), material(color), object, (i - 1) * 0.16, 0.42 + i * 0.05, 0.2);
+            mesh(shape(THREE.SphereGeometry, 0.27 - i * 0.03, 9, 7), paint(color), object, (i - 1) * 0.16, 0.42 + i * 0.05, 0.2);
           }
-          mesh(new THREE.SphereGeometry(0.1, 6, 5), material(0xe5203a), object, 0, 0.72, 0.2).castShadow = false;
+          mesh(shape(THREE.SphereGeometry, 0.1, 6, 5), paint(0xe5203a), object, 0, 0.72, 0.2).castShadow = false;
         } else if (item.type === 'bale') {
           // A round bale bowling off down the road: it rolls as it goes, on its side, the way it fell.
           const roll = new THREE.Group();
-          const straw = material(0xe0c070, { roughness: 0.95 });
-          const drum = mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.6, 14), straw, roll);
+          const straw = paint(0xe0c070, { roughness: 0.95 });
+          const drum = mesh(shape(THREE.CylinderGeometry, 0.95, 0.95, 1.6, 14), straw, roll);
           drum.rotation.z = Math.PI / 2;
           for (const side of [-1, 1]) {
-            const cap = mesh(new THREE.CylinderGeometry(0.93, 0.93, 0.1, 14), material(0xc9a44e, { roughness: 0.95 }), roll, side * 0.82, 0, 0);
+            const cap = mesh(shape(THREE.CylinderGeometry, 0.93, 0.93, 0.1, 14), paint(0xc9a44e, { roughness: 0.95 }), roll, side * 0.82, 0, 0);
             cap.rotation.z = Math.PI / 2;
           }
           roll.position.y = 0.95;
@@ -291,10 +307,10 @@ export const racersMethods = {
           }
           const candy = new THREE.Group();
           const mat = this.candyMaterials[(this.candyCount = (this.candyCount || 0) + 1) % CANDY_COLORS.length];
-          const sweet = mesh(new THREE.SphereGeometry(0.26, 10, 8), mat, candy);
+          const sweet = mesh(shape(THREE.SphereGeometry, 0.26, 10, 8), mat, candy);
           sweet.scale.set(1.35, 1, 1);
           for (const side of [-1, 1]) {
-            const twist = mesh(new THREE.ConeGeometry(0.2, 0.3, 6), mat, candy, side * 0.46, 0, 0);
+            const twist = mesh(shape(THREE.ConeGeometry, 0.2, 0.3, 6), mat, candy, side * 0.46, 0, 0);
             twist.rotation.z = side * Math.PI / 2;
           }
           candy.traverse((child) => { child.castShadow = false; });
@@ -302,9 +318,9 @@ export const racersMethods = {
           object.add(candy);
           object.userData.candy = candy;
         } else {
-          const rocket = mesh(new THREE.ConeGeometry(0.32, 1.3, 8), material(0xff885d), object, 0, 0.3, 0);
+          const rocket = mesh(shape(THREE.ConeGeometry, 0.32, 1.3, 8), paint(0xff885d), object, 0, 0.3, 0);
           rocket.rotation.x = Math.PI / 2;
-          const flame = mesh(new THREE.ConeGeometry(0.2, 0.8, 6), material(0xffd74a, { emissive: 0xffa300, emissiveIntensity: 0.8 }), object, 0, 0.3, -0.8);
+          const flame = mesh(shape(THREE.ConeGeometry, 0.2, 0.8, 6), paint(0xffd74a, { emissive: 0xffa300, emissiveIntensity: 0.8 }), object, 0, 0.3, -0.8);
           flame.rotation.x = -Math.PI / 2;
         }
         this.projectileModels.set(item.id, object);

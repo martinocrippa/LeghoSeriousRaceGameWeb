@@ -38,7 +38,8 @@ export const atmosphereMethods = {
   updateWeather(step, race) {
     const list = this.track?.theme?.weather;
     if (!list?.length) { if (this.rain) this.rain.visible = false; return; }
-    const lap = Math.max(...(race?.racers || []).filter((r) => r.isPlayer).map((r) => r.lap || 1), 1);
+    let lap = 1;
+    for (const r of race?.racers || []) if (r.isPlayer) lap = Math.max(lap, r.lap || 1);
     if (this.weatherLap !== lap) {
       this.weatherLap = lap;
       this.weatherFrom = this.weatherTo ?? this.weatherEntry(0);
@@ -49,12 +50,13 @@ export const atmosphereMethods = {
     this.weatherMix = Math.min(1, (this.weatherMix ?? 1) + step / 2.5);
     const t = this.weatherMix * this.weatherMix * (3 - 2 * this.weatherMix);
     const mix = (a, b) => a + (b - a) * t;
-    const scratch = (this.weatherColor ||= new THREE.Color());
-    this.scene.background.lerpColors(scratch.setHex(from.sky), new THREE.Color(to.sky), t);
-    this.scene.fog.color.lerpColors(scratch.setHex(from.fog), new THREE.Color(to.fog), t);
+    // Two scratch colours: three new ones every frame added up on the Pi, on Roma among others.
+    const scratch = (this.weatherColor ||= new THREE.Color()), other = (this.weatherColorTo ||= new THREE.Color());
+    this.scene.background.lerpColors(scratch.setHex(from.sky), other.setHex(to.sky), t);
+    this.scene.fog.color.lerpColors(scratch.setHex(from.fog), other.setHex(to.fog), t);
     this.scene.fog.near = mix(from.fogNear, to.fogNear);
     this.scene.fog.far = mix(from.fogFar, to.fogFar);
-    this.sun.color.lerpColors(scratch.setHex(from.sun), new THREE.Color(to.sun), t);
+    this.sun.color.lerpColors(scratch.setHex(from.sun), other.setHex(to.sun), t);
     this.sun.intensity = mix(from.sunIntensity, to.sunIntensity);
     this.lights.hemi.intensity = mix(from.hemiIntensity, to.hemiIntensity);
     this.starLevel = mix(from.stars ?? 1, to.stars ?? 1);

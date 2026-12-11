@@ -18,9 +18,6 @@ export const METEOR_BOOM = 1;
 export const METEOR_SCORCH = 6;
 /** A car higher than this in the air when the rock lands flies over the blast. */
 export const METEOR_HEIGHT = 3;
-/** How high up the rock starts its fall, and how far behind the spot (along the road) it comes from. */
-export const METEOR_SKY = 70;
-export const METEOR_SLANT = 35;
 
 const pair = (value, fallback) => (Array.isArray(value) && value.length === 2 && value.every(Number.isFinite) ? [value[0], value[1]] : fallback);
 

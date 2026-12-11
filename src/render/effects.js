@@ -163,7 +163,8 @@ export const effectsMethods = {
 
   spawnFlash(position, color, size, life) {
     this.effects ||= []; // Flames can start before the first event batch is drained.
-    const flash = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false }));
+    this.flashGeometry ||= new THREE.SphereGeometry(1, 12, 8);
+    const flash = new THREE.Mesh(this.flashGeometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false }));
     flash.position.copy(position);
     flash.scale.setScalar(size * 0.3);
     flash.userData = { kind: 'flash', life, maxLife: life, size };
@@ -209,7 +210,8 @@ export const effectsMethods = {
       data.life -= step;
       if (data.life <= 0) {
         this.scene.remove(object);
-        if (data.kind !== 'debris') { object.material.dispose(); object.geometry.dispose(); }
+        // Flashes and puffs have a material each (they fade on their own); the geometries are shared, kept for the next.
+        if (data.kind !== 'debris') object.material.dispose();
         return false;
       }
       if (data.kind === 'debris') {

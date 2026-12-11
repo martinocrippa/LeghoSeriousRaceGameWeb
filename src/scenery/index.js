@@ -56,5 +56,3 @@ export function sceneryFor(id) {
   if (!SCENERY[id]) throw new Error(`scenery "${id}" not loaded: await loadScenery("${id}") first (or import scenery/all.js in Node)`);
   return SCENERY[id];
 }
-
-export const SCENERY_IDS = Object.keys(LOADERS);

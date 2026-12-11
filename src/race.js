@@ -197,6 +197,9 @@ const FALLBACK_CARS = [
   { id: 'sun', name: 'Tigre', color: '#f5a300', accent: '#15161c', shape: 'classic' },
 ];
 
+/** The timers that run down on every racer, every step (one list for the module: a new array each step costs on the Pi). */
+const RACER_TIMERS = ['boost', 'shield', 'stun', 'immunity', 'slipping', 'slowed', 'creamed', '_bumped', '_carBump', 'propeller', 'rainbow', 'spinning', 'parachute', 'glider', 'storm'];
+
 /** Guided arcade driving: steer across the road, automatic throttle, forgiving rails. */
 export class RaceSimulation {
   constructor({ players = 1, difficulty = 'easy', cars = [], aiCars = [], seed = 1847, fieldSeed = null, track = DEFAULT_TRACK, opponents = null } = {}) {
@@ -360,7 +363,7 @@ export class RaceSimulation {
     }
     for (const racer of this.racers) {
       if (racer.finished) continue;
-      for (const timer of ['boost', 'shield', 'stun', 'immunity', 'slipping', 'slowed', 'creamed', '_bumped', '_carBump', 'propeller', 'rainbow', 'spinning', 'parachute', 'glider', 'storm']) racer[timer] = Math.max(0, racer[timer] - dt);
+      for (const timer of RACER_TIMERS) racer[timer] = Math.max(0, racer[timer] - dt);
       if (racer.chute === 'brake' && racer.parachute === 0) racer.chute = null;
       // Flattened by a bale, or with an angry animal on the roof: both end with an event, so the car can pop back
       // up with a boing and the animal can be seen jumping off.

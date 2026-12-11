@@ -228,7 +228,7 @@ export class GameRenderer {
     this.skids = null;
     this.projectileModels.clear();
     this.cameraInitialized = this.cameras.map(() => false);
-    for (const object of this.effects || []) { this.scene.remove(object); if (object.userData.kind !== 'debris') { object.material.dispose(); object.geometry.dispose(); } }
+    for (const object of this.effects || []) { this.scene.remove(object); if (object.userData.kind !== 'debris') object.material.dispose(); }
     this.effects = [];
     this.shake = this.cameras.map(() => 0);
     this.updateMeteors(null);
@@ -495,7 +495,8 @@ export class GameRenderer {
         this.rainbowMaterial.opacity = Math.sin(this.clock * (racer.rainbow < 1.5 ? 34 : 16)) > 0 ? 0.8 : 0.42;
       } else if (model.rainbow) model.rainbow.visible = false;
       model.trail.visible = racer.boost > 0 || racer.rainbow > 0;
-      for (const puff of model.trail.children) {
+      // The puffs follow the clock alone, so a hidden trail can skip them and still come back in step.
+      if (model.trail.visible) for (const puff of model.trail.children) {
         const phase = (this.clock * 2.5 + puff.userData.phase) % 1;
         puff.position.set(Math.sin(puff.userData.phase * 37) * 0.5, 0.35 + phase * 0.4, -1.8 - phase * 3.8);
         puff.scale.setScalar((1 - phase) * 1.7);
@@ -787,8 +788,10 @@ export class GameRenderer {
     }
     if (this.mirror) { this.mirror.target.dispose(); disposeObject(this.mirror.scene); }
     for (const entry of this.worldCache?.values() || []) disposeObject(entry.world);
-    for (const geometry of [this.flameGeometry, this.dustGeometry]) geometry?.dispose();
+    for (const geometry of [this.flameGeometry, this.dustGeometry, this.flashGeometry, this.puffGeometry, this.debrisGeometry]) geometry?.dispose();
     for (const mat of [this.flameMaterial, this.dustMaterial]) mat?.dispose();
+    for (const part of this.projectileParts?.values() || []) part.dispose();
+    for (const byArgs of this.projectileShapes?.values() || []) for (const geometry of byArgs.values()) geometry.dispose();
     this.renderer.dispose();
     this.releaseThumbnailRenderer();
     this.canvas.remove();
