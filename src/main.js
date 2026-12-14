@@ -18,6 +18,7 @@ import { PILOT_COLORS, PILOTS_STORAGE_KEY, MAX_PILOT_NAME, cleanPilotName, remem
 import { RECORDS_STORAGE_KEY, recordKey as trackRecordKey, parseRecords, beatsRecord } from './records.js';
 import { createAudio, AUDIO_MODE_LABELS } from './audio.js';
 import { musicForTheme } from './music-tracks.js';
+import { setNoZoom } from './no-zoom.js';
 import { QUALITY_LEVELS, QUALITY_ORDER, loadQuality, saveQuality, lowerQuality, createFrameMonitor } from './quality.js';
 
 const $ = (s) => document.querySelector(s);
@@ -1094,6 +1095,7 @@ function drawMap(){
 let previousTime=performance.now();
 function animate(now){
   requestAnimationFrame(animate);const dt=Math.min(.05,(now-previousTime)/1000);previousTime=now;
+  setNoZoom(screen==='race'&&!paused&&race?.state!=='finished');
   if(!renderer||document.hidden||graphicsLost)return;
   if(screen==='menu'){
     pollMenuGamepad(dt);

@@ -63,6 +63,7 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); min-height: 100dvh; overflow-x: hidden; touch-action: manipulation; }
+html.nozoom, html.nozoom body { touch-action: none; overscroll-behavior: none; } /* racing on a touch screen: no pinch or double-tap zoom (src/no-zoom.js) */
 h1, h2, h3, p { margin: 0; }
 button, input, select { font: inherit; }
 button, a, input, select { -webkit-tap-highlight-color: transparent; }

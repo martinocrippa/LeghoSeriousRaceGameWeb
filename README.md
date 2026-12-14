@@ -29,7 +29,7 @@ Internet serve solo per l’installazione: da lì in poi auto, font e musica lav
 | Usa il bonus | Spazio | Maiusc sinistro |
 | Pausa | Esc | Esc |
 
-L’accelerazione è automatica: i bambini scelgono la traiettoria. Nei menu bastano frecce, Invio ed Esc; funzionano anche il touch e fino a due gamepad (levetta per sterzare, A bonus, B rallenta). I tasti si rimappano dal pulsante **Tastiera** in alto.
+L’accelerazione è automatica: i bambini scelgono la traiettoria. Nei menu bastano frecce, Invio ed Esc; funzionano anche il touch (in gara lo schermo non si ingrandisce con le dita) e fino a due gamepad (levetta per sterzare, A bonus, B rallenta). I tasti si rimappano dal pulsante **Tastiera** in alto.
 
 ## Cosa c’è dentro
 
